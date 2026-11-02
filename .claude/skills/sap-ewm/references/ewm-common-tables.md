@@ -5,6 +5,10 @@ description: 经 MCP 实测确认存在的 SAP EWM 常用表(仓位/存储类型
 
 经 MCP `GetTable`(读取到完整字段结构)或 `SearchObject`(DDIC 确认为透明表 TABL/DT)实测验证存在的 EWM 常用表:
 
+**ERP ↔ EWM 集成映射（仓库号/存储地点）**
+- `/SCWM/TMAPWHNUM` ERP 仓库号映射(实测字段 `mandt`/`erpbskey`(业务系统 key,类型 `sld_bskey`,如 `P4T011`)/`whnumerp`(ERP WM 仓库号,3 位,类型 `/scwm/de_lgnumerp`)/`whnumwme`(EWM 仓库号,4 位,FK→`/SCWM/T300`)。注意 ERP 侧经典 WM 的 `T320` 在本 landscape 上对 904A/904P 无记录——ERP 仓库号到 EWM 的定向走本表,不走 T320。
+- `/SCWM/TMAPSTLOC` ERP 工厂/存储地点映射(键 `plant`/`stge_loc`/`logsys`(ERP 逻辑系统),值 `lgnum`(EWM 仓库号)/`avlgrp` 可用库存组)。交货单按工厂+存储地点+逻辑系统定向到 EWM 仓库号。查某 EWM 仓库号的 ERP 来源用 `LGNUM = '...'`;注意 `T320.LGNUM` 只有 3 位,查 4 位 EWM 仓库号会报 `CX_SY_DYNAMIC_OSQL_SEMANTICS` 类型的值域错误。
+
 **仓库基础配置**
 - `/SCWM/T300` 仓库号定义;`/SCWM/T300T` 仓库号描述;`/SCWM/T300_MD` 仓库号↔业务伙伴分配
 - `/SCWM/T301` 存储类型;`/SCWM/T301T` 存储类型描述
@@ -64,6 +68,7 @@ description: 经 MCP 实测确认存在的 SAP EWM 常用表(仓位/存储类型
 
 ## 表间关系速查
 
+- **ERP ↔ EWM 仓库定向**: `/SCWM/TMAPWHNUM`(`erpbskey`+`whnumerp` → `whnumwme`)管仓库号级映射,`/SCWM/TMAPSTLOC`(`plant`+`stge_loc`+`logsys` → `lgnum`)管存储地点级映射;两表均指向 `/SCWM/T300` 的 EWM 仓库号。经典 WM 的 `T320`(工厂+存储地点→3 位 WM 仓库号)在本 landscape 未配置。
 - **WT ↔ WO**: WT 表(`ORDIM_O`/`ORDIM_C`)的 `who` 字段 = `/SCWM/WHO` 的 WO 号;一个 WO 可含多个 WT,WT 可能部分 open 部分 confirmed(故查 WO 时两张 ORDIM 表都要查)。
 - **WT 单表归属**: 一条 WT 物理上只存在于 `ORDIM_O`(open)或 `ORDIM_C`(confirmed)**之一**。注意 tostat 字段: `C` = Confirmed(已确认), `A` = canceled(已取消), 空 = open(用户 2026-08-04 确认,见 memory ewm-wt-tostat-codes)。
 - **WT ↔ 物料**: WT 表**没有 `matnr`**,物料用 `matid`(RAW/GUID)。要解析成物料号需另行 join/查询(如 `/SCWM/MAT_DOC` 或物料主数据)。

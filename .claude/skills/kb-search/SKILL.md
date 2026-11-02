@@ -1,83 +1,114 @@
 ---
 name: kb-search
-description: 知识库语义检索与 KB 问答：对本地知识库（KB 数据目录默认 ~/.kb：向量索引 + 本地 Qwen3 embedding + kb_config.json，语料不外发）做本地向量语义检索（skill 内 kb_search.py CLI），命中后按作答规范回答知识型问题；CLI 未命中时 Grep/Glob 精确补查，再降级网络搜索。KB 未初始化时本 skill 可执行完整初始化（kb_setup.py：建索引/模型/venv）。当用户问概念/流程/配置/为什么等知识型问题、找历史相似 BR/Defect 案例、需要跨子库模糊查找、或要求搭建/初始化本地知识库检索时使用。精确字符串（表名/br_id/错误号/T-code）可直接 Grep，更快。
+description: Semantic search and QA over local multi-KB vector indexes (data in ~/.kb, one shared embedding model + venv, per-KB configs and indexes; corpus never leaves the machine). Runs the skill's scripts/kb_search.py CLI (auto incremental update, multi-KB hits merged by score and labeled with source KB; flags --kbs/--scope/--json/--files). Falls back to Grep/Glob keyword search, then web search. Full initialization via scripts/kb_setup.py (venv, model download, indexing) when ~/.kb is missing or incomplete. Which KBs this skill copy searches is set in scripts/kb_sources.json. Use when the user asks knowledge questions (concepts, processes, configuration, why), looks for historical similar BR/Defect cases, needs cross-KB fuzzy search, or asks to set up local KB retrieval. Exact strings (table names, br_id, error numbers, T-codes) are faster via Grep directly.
 ---
 
-# 知识库语义检索与 KB 问答
+# kb-search — Local Multi-KB Semantic Search and QA
 
-流程：kb-search CLI 向量语义检索（vault 全库）→ Grep/Glob 精确兜底 → 网络搜索，逐级降级。
+Pipeline: vector search via the kb-search CLI (all selected KBs, hits merged and ranked by score) → Grep/Glob exact-match fallback → web search, degrading stepwise.
 
-本 skill 自包含全部脚本（`kb_setup.py` / `kb_search.py` / `kb_test.py`，脚本只在 skill 目录）；数据（kb_config.json / 索引 / 模型 / venv）在 **KB 数据目录，默认 `~/.kb`**（即 `%USERPROFILE%\.kb`，无需任何环境变量）——同一用户的多个 AI 工具共用。安装/迁移/排错见同目录 `README.md`。
+All scripts ship in this skill's `scripts/` subfolder (`kb_setup.py` / `kb_search.py` / `kb_test.py`; scripts live only there). Data lives in the **KB data folder, default `~/.kb`** (i.e. `%USERPROFILE%\.kb`, no environment variables needed) — shared by multiple AI tools of the same user:
 
-## 前置检查
+- **Global shared**: `~/.kb/kb_config.json` (model + perf + output params), `~/.kb/model/` (embedding model, one copy for all KBs), `~/.kb/.venv/`.
+- **Per KB**: `~/.kb/kbs/<name>/` (`kb_config.json`: vault + chunking/exclude_dirs/scope_aliases; `index/`: that KB's vector index).
 
-1. KB 数据目录就绪：`~/.kb/kb_config.json` 存在且 `vault` 非空。
-2. 索引已建：`~/.kb/index/state.json` 存在；venv 在 `~/.kb/.venv/`。
-3. **任一不满足 → 走「初始化（KB 未就绪时）」**。
+**Which KBs this skill copy searches**: `scripts/kb_sources.json` (e.g. `{"kbs": ["work-notes", "sap-docs"]}`; template `kb_sources.example.json`) — different AI tools on one machine can each pick their own shared+exclusive mix; the CLI reads it on startup, `--kbs` overrides ad hoc. KB names are lowercase kebab-case. **The scripts contain no vault/model-specific content** — switch models in the global config, tune chunking in the KB's config (chunk/model changes trigger an automatic full rebuild of that KB on the next query); skill copies distributed to other tools need no update. Installation, migration, troubleshooting, and all tunable fields: see `README.md` in the same folder.
 
-## 初始化（KB 未就绪时）
+## Precheck
 
-`~/.kb` 缺失或内容不全（`kb_config.json` / `index/state.json` / `.venv` 任一缺失）时，由本 skill 执行完整初始化：
+1. KB data folder ready: `~/.kb/kb_config.json` exists (global, holds the model).
+2. Each selected KB ready: `~/.kb/kbs/<name>/kb_config.json` exists with non-empty `vault`; `~/.kb/kbs/<name>/index/state.json` exists; venv at `~/.kb/.venv/`.
+3. **If any check fails → go to Initialization**.
 
-1. **收集 vault 路径**（直接询问用户；KB 数据目录默认 `~/.kb`，用户想放别处时记下替代路径）。
-2. **告知成本**（须用户确认后才执行）：建 venv 装依赖 + 下载模型 ~1.1GB（经 https_proxy）+ 对 vault 全库建索引（耗时可达数十分钟）。
-3. **执行**（用户确认后）：
+## Initialization
+
+Two entry points:
+- **Automatic**: precheck fails (`~/.kb` missing or selected KBs incomplete);
+- **Explicit**: user argument `initial` / `初始化` enters unconditionally (even when KBs are ready — the user wants to create/register a new KB).
+
+All initialization info **must be collected in a single AskUserQuestion call**; every item must be answered by the user — never substitute defaults on your own.
+
+Prep before asking (not asked):
+- If `~/.kb/kbs/` already has KBs, put their names into the KB-name question's option descriptions for reference.
+
+One AskUserQuestion with all questions (max 4, exactly enough):
+1. **Vault path**: the directory to index. AskUserQuestion has no free-text input; the actual path must be given by the user in their answer (options only hold guides like "enter full path manually"). Must come from the user; never substitute the current directory.
+2. **KB name**: must be answered by the user (lowercase kebab-case; uppercase/spaces convert to lowercase hyphens, e.g. "Work Notes" → `work-notes`; free input allowed). **Never steer the user toward `default`** — use `default` only if the user explicitly types it.
+3. **Model choice** (globally shared; skip if a deployment exists and the global config already fixes the model): present three candidates with sizes, recommend jina:
+   | Candidate | Size | Notes |
+   |---|---|---|
+   | `jinaai/jina-embeddings-v2-base-zh` (recommended) | ~0.64GB | mixed Chinese/English, 8K context |
+   | `Qwen/Qwen3-Embedding-0.6B-Q` | ~1.1GB | strongest multilingual, 32K context |
+   | `BAAI/bge-small-zh-v1.5` | ~0.09GB | smallest, Chinese only, 512 context |
+4. **Cost confirmation + min_score threshold** (state in an option description; execute only after user confirms): create venv + install deps, download the chosen model (size per table above, via `$https_proxy`, first time only, shared by all KBs), full-vault indexing (can take tens of minutes). In the same question, also have the user confirm or adjust the **min_score threshold** (default `0.3`): query hits scoring below it are filtered out; corpora of casual short notes score lower overall, so a lower value (e.g. `0.25`) is safer there. The user's answer is the final value — write it into `scripts/kb_sources.json` (`min_score` key; create that file from `kb_sources.example.json` if missing).
+
+After all answers are in, if the vault path is still missing (user only picked a guide option without typing a path), ask one follow-up for the missing item only — never substitute a default.
+
+**Verify the vault before executing**: `ls` the directory, count files, give a time estimate.
+Analyze the vault's folders and file types — md files are best, then txt and other text or source files. **If it contains images/videos or dot-hidden folders**, ask the user whether to vectorize them too.
+**Intranet downloads need a proxy**: check `$http_proxy` / `$https_proxy`.
+
+**Mandatory parameter verification before execution**: cross-check every `kb_setup.py` parameter against the user's actual answers — `--name` must come from the user's answer to the KB-name question (converted to kebab-case per the rule above), `--vault` from the user-provided path, `--model` from the user's model choice. **If any parameter does not match the user's answer, do not execute.**
+
+5. **Execute** (after user confirmation):
    ```bash
-   python "<skill目录>/kb_setup.py" --vault "<vault目录>"
-   # KB 数据目录放非默认位置时加: --kb-folder <目录>
+   python "<skill dir>/scripts/kb_setup.py" --name <kb-name> --vault "<vault dir>" --model "<chosen model>"
+   # To place the KB data folder elsewhere add: --kb-folder <dir>
    ```
-   run_in_background 跑，期间报告进度；模型已存在自动跳过下载。
-4. **收尾**：无需配置任何环境变量；跑一条冒烟 query 验证（如 `query "test" --k 1 --files`）。
-5. 迁移场景（`~/.kb` 已带 model/ 或 index/）：同样跑上述命令，缺失步骤自动补齐。
+   Run with run_in_background; report progress while running; existing model download is skipped; completed steps are skipped.
+6. **Wrap-up**: no environment variables to configure; run one smoke query (e.g. `query "test" --k 1 --files`).
+7. Migration scenario (`~/.kb` already carries `model/` or `kbs/`): run the same command; missing steps are filled in automatically.
 
-## 调用命令
+## Invocation
 
-一律用 KB venv python 完整路径 + `-X utf8`（Windows 控制台 cp1252 打中文会崩，脚本内已兜底但双保险）；脚本用 skill 目录内的（以本 skill base directory 为准）：
+Always use the KB venv python full path + `-X utf8` (a Windows console with cp1252 crashes on Chinese output; the scripts already guard against this, this is double insurance); scripts come from this skill's `scripts/` folder (resolve against this skill's base directory):
 
 ```bash
-PYTHONIOENCODING=utf-8 "$HOME/.kb/.venv/Scripts/python.exe" -X utf8 "<skill目录>/kb_search.py" query "<查询语句>" --k 8
+PYTHONIOENCODING=utf-8 "$HOME/.kb/.venv/Scripts/python.exe" -X utf8 "<skill dir>/scripts/kb_search.py" query "<query text>" --k 8
 ```
 
-- 查询语句直接作 argv 传入（不要经 stdin/临时文件；路径含空格注意引号）
-- 增量更新自动：每次 query 前脚本自动扫描知识库变更并重嵌（秒级），无需手动 rebuild
-- 可选参数：`--k N`（条数，默认 8）、`--min-score 0.35`（阈值）、`--files`（只列命中文件）、`--json`（机器可读）、`--scope docupedia|br|defects|support|projects|kb|minutes|other`（按知识库子目录过滤）
-- 中文问题直接用中文原句查询（模型跨语言）；必要时补一条英文关键句提高召回
-- 索引质量可视化测试：`"$HOME/.kb/.venv/Scripts/python.exe" -X utf8 "<skill目录>/kb_test.py"`（Flask 对话框，http://127.0.0.1:5000）
+- Pass the query as argv directly (never via stdin/temp files; quote paths containing spaces)
+- Incremental update is automatic: before every query the script scans each selected KB for changes and re-embeds them (seconds per KB); no manual rebuild
+- Optional flags: `--k N` (hits, default 8), `--min-score F` (similarity threshold; default `0.3`, configurable in `scripts/kb_sources.json` `min_score`, CLI flag takes precedence), `--files` (list hit files only), `--json` (machine-readable), `--kbs NAME[,NAME…]` (ad-hoc KB override), `--no-update` (skip incremental update), `--scope` (filter: `kb:slug` filters within that one KB, bare `slug` matches across all selected KBs and unions the hits; a wrong value errors out and lists all available `name:slug` values; short aliases are configured in the KB config's `scope_aliases`)
+- Scope names derive automatically from each KB vault's top-level subdirectories (strip the `N.` numeric prefix, lowercase, hyphenate)
+- Query Chinese questions with the Chinese sentence as-is (the model is cross-lingual); if needed add one English keyword query to improve recall
+- Visual index-quality testing: `"$HOME/.kb/.venv/Scripts/python.exe" -X utf8 "<skill dir>/scripts/kb_test.py"` (Flask dialog, http://127.0.0.1:5000)
 
-## 结果使用规则
+## Using results
 
-- 输出格式：`[n] score | 相对路径 | 标题链 | br_id/page_id 等元数据` + chunk 内容预览（~1200 字符）
-- **chunk 只是定位器**：作答前必须 Read 命中的原文件核实全文，不得仅凭 chunk 内容下结论——仅得分高不算命中
-- Docupedia 命中标注 page_id/版本号；`type=log` 的 chunk 来自笔记的同步历史 log 块
-- 输出预算 12KB，超出条目只列路径——用 Read 读那些文件补全
+- Output format: `[n] score | kb | relative path | heading chain | br_id/page_id etc. metadata` + chunk content preview (~1200 chars); `kb` is the source KB name — **answers must state which KB each hit came from**
+- **Chunks are locators only**: before answering, Read the hit source file to verify the full text; never conclude from chunk content alone — a high score alone is not a hit
+- Docupedia hits: note page_id/version; chunks with `type=log` come from the note's synced history log block
+- Output budget is 12KB; beyond that list paths only — use Read on those files to fill in
 
-## 降级链
+## Fallback chain
 
-1. **kb-search CLI 向量语义检索**——一条命令覆盖 vault 全库；
-2. **Grep/Glob 精确补查**——CLI 未命中（NO HIT / 得分普遍低 / 命中内容与问题实质不符）时，对 vault 按中英文同义词关键词检索（如 收货/Goods Receipt/GR、补货/Replenishment、盘点/Physical Inventory）。相关性不足时如实降级，宁可降级也不要牵强命中；
-3. **网络搜索**——本地两级均未命中时才使用。
+1. **kb-search CLI vector search** — one command covers all selected KBs;
+2. **Low-score re-query with `--min-score 0`** — before leaving the CLI level, re-query once with `--min-score 0` when any of these holds: NO HIT, notably few hits (e.g. <3), or scores broadly low (most hits below the threshold). Judge the re-query results by content relevance (score alone is not decisive); keep only substantively matching hits. If relevance is still insufficient, continue to the next level;
+3. **Grep/Glob exact fallback** — when the CLI misses (even after the `--min-score 0` re-query / hits do not substantively match the question), keyword-search the relevant KB vaults with Chinese/English synonym sets (e.g. 收货/Goods Receipt/GR, 补货/Replenishment, 盘点/Physical Inventory). If relevance is still insufficient, degrade honestly — rather degrade than force a fit;
+4. **Web search** — only when both local levels miss.
 
-## 作答规范
+## Answer conventions
 
-- 用与用户问题相同的语言作答。
-- 回答以文档内容为依据，标注信息来自哪个文档；文档 header 有版本号/页面更新日期，答案可能受版本影响时一并注明。
-- 文档之间有冲突时，列出冲突并给出倾向判断。
-- 文档未覆盖的部分明确说明「知识库未覆盖」，不要编造；基于文档的合理推断须标注为推断。
-- 涉及 SAP 技术对象名（表/字段/类/FM）时只引用文档中明确出现的名称，不得臆测。
-- 回答开头用一行注明来源：`kb-search（~/.kb 全库向量检索）` 或 `网络搜索（本地知识库未命中）`。
+- Answer in the language of the user's question.
+- Base answers on document content; state which document (and which KB) each piece of information comes from; documents carry version numbers/page dates in their headers — note them when the answer may be version-dependent.
+- When documents conflict, list the conflict and give a tendency judgment.
+- Explicitly say "not covered by the knowledge base" for parts the documents do not cover; never fabricate; mark reasonable inferences from documents as inference.
+- For SAP technical object names (tables/fields/classes/FMs), cite only names that explicitly appear in the documents; never guess.
+- Open the answer with one source line: `kb-search (~/.kb multi-KB vector search: work-notes, sap-docs)` (list the actual selected KBs) or `web search (local KBs missed)`.
 
-### 网络搜索层补充
+### Web search layer
 
-- WebSearch 为主，必要时 WebFetch 打开结果页核实。
-- 优先权威来源（help.sap.com、SAP Community 等官方资料），综合多个来源交叉验证，不得只凭单一结果下定论。
-- 末尾以「Sources:」列出实际引用的 URL；找不到可靠答案时如实说明。
+- WebSearch first; use WebFetch to open and verify result pages when needed.
+- Prefer authoritative sources (help.sap.com, SAP Community, other official material); cross-verify across multiple sources; never conclude from a single result.
+- End with a "Sources:" list of the URLs actually used; state honestly when no reliable answer is found.
 
-## 用户是 SAP 专家顾问
+## Audience: SAP expert consultant
 
-提供的答案中要包含技术细节，表、程序名、类、方法、视图、事务代码等都要指出。
+Answers must include technical detail — name tables, programs, classes, methods, views, transaction codes.
 
-## 数据边界
+## Data boundary
 
-- 全程本地计算（fastembed/onnxruntime CPU），语料不外发
-- 唯一联网动作：首次模型下载（公开权重，经 https_proxy）；之后离线
-- 模型缓存固定在 `~/.kb/model/`（~1.1GB）——脚本已显式指定 cache_dir，勿依赖 fastembed 默认的 `%TEMP%\fastembed_cache`（会被存储感知/磁盘清理删除）
+- 100% local computation (fastembed/onnxruntime CPU); the corpus never leaves the machine
+- The only network action ever: the first-time model download (public weights, via `$https_proxy`); offline afterwards
+- Model cache is fixed at `~/.kb/model/` (size by chosen model: jina ~0.64GB / qwen ~1.1GB / bge-small-zh ~0.09GB; one global copy shared by all KBs) — the scripts set cache_dir explicitly; never rely on fastembed's default `%TEMP%\fastembed_cache` (gets deleted by Storage Sense/disk cleanup)

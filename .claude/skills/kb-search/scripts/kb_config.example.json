@@ -1,0 +1,12 @@
+{
+  "_comment_config_scope": "Per-KB config template: copy to ~/.kb/kbs/<name>/kb_config.json. The GLOBAL config (~/.kb/kb_config.json) holds only 'model', 'perf' and the output params (chunk_preview/output_budget) — those are shared by all KBs on the machine.",
+  "name": "my-kb",
+  "vault": "C:/path/to/your/knowledge-base-root",
+  "chunk_target": 2000,
+  "chunk_min": 200,
+  "overlap": 320,
+  "embed_max_chars": 1600,
+  "exclude_dirs": ["_attachments", "_template", ".obsidian", ".claude", ".claudian", ".trash", "node_modules", ".venv"],
+  "scope_aliases": {},
+  "_comment_chunk_params": "chunk_* are auto-computed on first embedding (model window + machine CPU/RAM) and written back; keys explicitly configured here are never overwritten. Chunk param changes trigger an automatic full rebuild of this KB's index."
+}

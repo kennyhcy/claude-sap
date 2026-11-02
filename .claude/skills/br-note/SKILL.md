@@ -1,11 +1,16 @@
 ---
 name: br-note
-description: Create and find BR notes in the folder configured by $BR_FOLDER, storing Business Request content and analysis results. Use when the work-list workflow or the user asks to save a BR as a note, create a BR note, or find a BR note.
+description: Create BR notes (and look one up by exact BR number) in the folder configured by $BR_FOLDER, storing Business Request content and analysis results. Use when the work-list workflow or the user asks to save a BR as a note or create a BR note. Searching/finding BR notes by content or topic is NOT this skill — use the kb-search skill (scope br).
 ---
 
 # BR Note
 
-Create and find Business Request notes in the folder set by the env var `BR_FOLDER`.
+Create Business Request notes (and locate an existing one by exact BR number) in the folder set by the env var `BR_FOLDER`.
+
+## Lookup vs Search (mandatory routing)
+
+- **Exact lookup by BR number** (find-before-create, cache hit): this skill, step 3 — a plain Glob on `BR <number>*`, not a search.
+- **Any content/topic/fuzzy search over BR notes** ("哪个 BR 做过 QM 配置", "find BRs about replenishment", historical similar cases): use the `kb-search` skill (vector search, `--scope br`), which indexes `$BR_FOLDER` as part of its vault. Do not reimplement searching here with Grep/Glob sweeps.
 
 ## Input Parsing
 
@@ -80,7 +85,7 @@ Rules: first line is the creation timestamp; the metadata and log blocks use tri
 
 - A differently named folder with the same number exists → reuse it as cache; never create a duplicate.
 - User-provided metadata (Function Consultant, start sprint, etc.) goes into the matching lines.
-- Old notes may have been moved into `$BR_FOLDER/_Closed/`; include that directory when searching.
+- Old notes may have been moved into `$BR_FOLDER/_Closed/`; include that directory in the exact-number lookup.
 
 ## Sync Incremental Update Rules (used by the work-list workflow sync phase)
 

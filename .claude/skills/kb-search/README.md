@@ -1,120 +1,222 @@
-# kb-search — Self-contained Local Knowledge-Base Search (Vector RAG)
+# kb-search — Self-contained Multi-KB Local Knowledge-Base Search (Vector RAG)
 
-自包含的本地知识库向量检索 skill。**脚本全部在本 skill 文件夹**（检索 CLI、初始化脚本、
-一键安装 bat、配置模板、说明）；数据（kb_config.json / 向量索引 / 模型 / venv）统一在
-**KB 数据目录，默认 `~/.kb`**（即 `%USERPROFILE%\.kb`，无需任何环境变量）——
-同一用户的多个 AI 工具共用同一份数据。
-
-Everything script-side ships inside this skill folder (search CLI, setup script, one-click bat,
-config template, this README). Data (config, vector index, model, venv) lives in the KB data
-folder, defaulting to `~/.kb` — no environment variables needed — and is shared by all AI tools.
+Self-contained local knowledge-base vector search skill supporting **multiple named
+knowledge bases** on one machine, so different AI tools can share KBs or use exclusive
+ones. **All scripts ship in the skill's `scripts/` subfolder** (search CLI, setup script,
+one-click bat; config templates and this README sit at the skill root). Data lives in the
+**KB data folder, defaulting to `~/.kb`** (`%USERPROFILE%\.kb`, no environment variables
+needed): a global shared part (embedding model, venv, perf tuning) plus one folder per KB.
 
 ## Folder layout
 
 ```
-.claude/skills/kb-search/          ← 本 skill (脚本只在这里 / scripts live only here)
-├── SKILL.md                       # agent 使用规则 (agent usage rules)
-├── kb_search.py                   # 检索 CLI (search CLI)
-├── kb_setup.py                    # 初始化脚本 (setup / migration re-run)
-├── kb_test.py                     # 向量索引测试对话框 (Flask + HTML5, browser UI)
-├── kb_setup.bat                   # Windows 一键初始化 (prompts for vault dir)
-├── kb_config.example.json         # 配置模板
-└── README.md                      # 本文件
-
-~/.kb/                             ← KB 数据目录 (default, created by setup)
-├── kb_config.json                 # vault (必填) / model (可选) — 含本地路径, 不外传
-├── .venv/                         # Python venv (setup 创建)
-├── model/                         # embedding 模型缓存 (~1.1GB)
-└── index/                         # 向量索引
+.claude/skills/kb-search/          ← this skill (scripts live only in scripts/)
+├── SKILL.md                       # agent usage rules
+├── README.md                      # this file
+└── scripts/
+    ├── kb_search.py               # search CLI (multi-KB)
+    ├── kb_setup.py                # setup / register additional KBs / migration re-run
+    ├── kb_test.py                 # vector index test dialog (Flask + HTML5, browser UI)
+    ├── kb_setup.bat               # Windows one-click setup (prompts for vault dir + KB name)
+    ├── kb_config.example.json     # per-KB config template
+    ├── kb_sources.example.json    # skill-side KB selection template
+    └── kb_sources.json            # (create from the example) default KB set for this skill copy
 ```
+
+```
+~/.kb/                             ← KB data folder (default, created by setup)
+├── kb_config.json                 # GLOBAL config: model + perf + output params (shared by all KBs)
+├── .venv/                         # Python venv (global)
+├── model/                         # embedding model cache (global — all KBs share one model; size by chosen model: jina ~0.64GB, qwen ~1.1GB, bge-small-zh ~0.09GB)
+└── kbs/
+    ├── default/                   # one folder per KB; folder name = KB name
+    │   ├── kb_config.json         # per-KB config: vault (required) + chunk/exclude/scope params
+    │   └── index/                 # per-KB index (state.json / chunks.jsonl / vectors.npz)
+    └── <other-kb>/ ...
+```
+
+KB name rule: lowercase kebab-case, `^[a-z0-9][a-z0-9-]{0,31}$` (used directly as a
+path component).
+
+## Multiple knowledge bases
+
+- **Register a KB**: `python scripts/kb_setup.py --name sap-docs --vault "C:\path\to\notes"`.
+  Rerunning with the same `--name` updates that KB's vault only when `--vault` is given;
+  re-pointing an existing KB name to a different vault is refused (register a new name instead).
+- **Select KBs per skill copy**: `scripts/kb_sources.json` (next to the scripts; see
+  `kb_sources.example.json`) — `{"kbs": ["default", "sap-docs"], "min_score": 0.3}`. Each AI tool's skill
+  copy picks its own default set: shared KBs plus/minus exclusive ones. The CLI reads it
+  automatically. The optional `min_score` key sets this skill copy's similarity threshold
+  for query hits (resolution order: CLI `--min-score` > this key > built-in default `0.3`).
+- **Ad-hoc override**: `--kbs name1,name2` on `query` and `rebuild`. For `rebuild` the
+  default is **all discovered KBs**.
+- **Fallback when no selection exists**: the `default` KB if present; else the single
+  discovered KB; otherwise an error listing the available names.
+- **Merged results**: the query is embedded once; per-KB hits are merged and re-ranked by
+  score (one model + one auto-computed chunking tier keeps scores comparable). Every hit
+  is labeled with its source KB (`kb` field / `[kb]` in output lines). Note: mixing wildly
+  different manual chunk params across KBs makes cross-KB `min_score` comparisons approximate.
+- **Scope filtering**: `--scope` accepts `kb:slug` (filter within that one KB; the KB must
+  be among the selected) or a plain `slug` (match in every selected KB that has it; KBs
+  without the scope contribute no hits). Unknown `kb:slug` scopes error out and list all
+  available `name:slug` values.
+- **Migration**: a legacy single-vault install (`vault` key in the global config + `~/.kb/index`)
+  is auto-migrated on the first run into `~/.kb/kbs/default/` — index content untouched,
+  no rebuild triggered.
 
 ## Quick start
 
-**Windows (easiest / 最简单)**: double-click `kb_setup.bat` — it prompts for your
-knowledge-base root directory (md files to be indexed), then runs the full setup.
+**Windows (easiest)**: double-click `scripts/kb_setup.bat` — it prompts for your
+knowledge-base root directory (md files to be indexed) and an optional KB name
+(empty = `default`), then runs the full setup.
 
 **Command line / agent-driven:**
 
 ```bash
-python kb_setup.py --vault "C:\path\to\your\notes"
-# KB 数据目录想放非默认位置: 加 --kb-folder "D:\somewhere\.kb"
+python scripts/kb_setup.py --vault "C:\path\to\your\notes"                # first KB (name: default)
+python scripts/kb_setup.py --name sap-docs --vault "C:\path\to\other"    # add another KB
+# To place the KB data folder elsewhere: add --kb-folder "D:\somewhere\.kb"
 ```
 
-（Setup does, in order: generate/complete `~/.kb/kb_config.json` → pick embedding model →
-create `~/.kb/.venv` + install `fastembed numpy flask` → download model → build index over
-the whole vault. Rerun anytime — completed steps are skipped.
-重跑安全，已完成步骤自动跳过；换机器迁移后重跑即可补齐。）
+(Setup does, in order: generate/complete the global `~/.kb/kb_config.json` → register the
+KB (`kbs/<name>/kb_config.json`) → pick embedding model → create `~/.kb/.venv` + install
+`fastembed numpy flask` → download model → build this KB's index. Rerun anytime —
+completed steps are skipped.)
 
-Manual config if you prefer: create `~/.kb/kb_config.json` (copy the example):
+Manual config if you prefer — global `~/.kb/kb_config.json`:
+
+```json
+{ "model": "jinaai/jina-embeddings-v2-base-zh" }
+```
+
+per-KB `~/.kb/kbs/<name>/kb_config.json` (copy `scripts/kb_config.example.json`):
 
 ```json
 {
+  "name": "my-kb",
   "vault": "C:/path/to/your/knowledge-base-root",
-  "model": "Qwen/Qwen3-Embedding-0.6B-Q"
+  "scope_aliases": {}
 }
 ```
 
-（`vault` 必填：指向整个知识库根目录，其下所有 `.md` 都会被向量化；`model` 可选。）
+(`vault` is required per KB: every `.md` below it gets vectorized. All chunk params are
+optional — auto-computed on first embedding and written back, user-set keys never
+overwritten.)
+
+## Configuration
+
+**The scripts themselves contain no vault/model-specific config.** Global concerns
+(model, perf, output params) live in `~/.kb/kb_config.json`; everything per-KB (vault,
+chunking, excludes, aliases) lives in `~/.kb/kbs/<name>/kb_config.json`; the skill-side
+selection lives in `scripts/kb_sources.json`.
+
+**Global config (`~/.kb/kb_config.json`)**:
+
+| Field | Default | Description |
+|---|---|---|
+| `model` | `jinaai/jina-embeddings-v2-base-zh` | fastembed embedding model name (shared by all KBs) |
+| `chunk_preview` | `1200` | chunk preview limit in query output (chars) |
+| `output_budget` | `12000` | total character budget for query output |
+| `perf` | auto-computed | `intra_op_threads` / `batch_size` / `inter_op` / `cpu_mem_arena` — machine-global, speed only, never triggers a rebuild |
+
+**Per-KB config (`~/.kb/kbs/<name>/kb_config.json`)**:
+
+| Field | Default | Description |
+|---|---|---|
+| `name` | (folder name) | KB name |
+| `vault` | (required) | knowledge-base root directory |
+| `chunk_target` | `2000` | sections longer than this are split by paragraph (chars) |
+| `chunk_min` | `200` | adjacent sections below this are merged (chars) |
+| `overlap` | `320` | paragraph overlap when splitting (chars) |
+| `embed_max_chars` | `1600` | embedding input truncation (chars, ≈800 tokens) |
+| `exclude_dirs` | see example | directory names excluded from this KB's index |
+| `scope_aliases` | `{}` | short scope aliases, e.g. `{"docupedia": "ewm-trade-docupedia"}` |
+
+**Auto-tuning rules**: perf is computed on first embedding from the model context window
++ machine CPU/RAM (fingerprint-checked, recomputed on a new machine). Chunk params fill
+into each KB's config the same way; keys explicitly set by the user are never overwritten.
+Changes to chunk params or the global `model` are detected on the next query and trigger
+an automatic full rebuild of the affected KB's index; output/exclude/alias fields take
+effect immediately.
+
+**scope (`--scope`) derivation**: scope name = vault top-level subdirectory with the
+`N.`/`N-` numeric prefix stripped, lowercased and hyphenated (e.g.
+`6.EWM Trade Docupedia` → `ewm-trade-docupedia`). Scopes are per-KB; cross-KB selection
+uses the `kb:slug` / plain `slug` forms above.
+
+**Chunk embedding context rule**: chunks with heading/meta get a
+`<context> vault/file/heading/meta </context>` prefix before embedding; chunks with
+neither heading nor meta (casual short notes / headingless short docs) get no prefix —
+the path prefix would dominate ultra-short bodies and dilute semantic similarity,
+causing misses. For chunks without context, empty `heading`/`meta` fields on short docs
+are normal.
 
 ## AI-tool integration
 
-**Claude Code (this skill)**: install this skill. Nothing else to configure —
-scripts resolve `~/.kb` themselves. If the KB data folder is missing or incomplete,
-the skill's initialization flow runs `kb_setup.py` for you.
+**Claude Code (this skill)**: install this skill; create `scripts/kb_sources.json` with
+the KB names this tool should search. Nothing else to configure — scripts resolve `~/.kb`
+themselves. If the KB data folder is missing or incomplete, the skill's initialization
+flow runs `kb_setup.py` for you.
 
 **Other tools / direct use**: call the CLI with the KB venv + skill script:
 
 ```bash
 # Windows (Git Bash)
-PYTHONIOENCODING=utf-8 "$HOME/.kb/.venv/Scripts/python.exe" -X utf8 "<skill目录>/kb_search.py" \
-  query "补货策略怎么配置" --k 8
+PYTHONIOENCODING=utf-8 "$HOME/.kb/.venv/Scripts/python.exe" -X utf8 "<skill dir>/scripts/kb_search.py" \
+  query "how to configure the replenishment strategy" --k 8
 
 # query options
-#   --k N            结果条数 (default 8)
-#   --min-score F    相似度阈值 (default 0.35)
-#   --files          只列命中文件
-#   --json           机器可读 JSON 输出
-#   --scope NAME     按知识库子目录过滤 (docupedia|br|defects|... 见脚本内 SCOPES;
-#                    子目录名与你的库不同时可编辑 SCOPES)
-#   rebuild          全量重建索引 (首次 setup 自动做过)
+#   --k N             number of results (default 8)
+#   --min-score F     similarity threshold (default: kb_sources.json 'min_score' or 0.3)
+#   --files           list hit files only (dedupe key: kb + rel)
+#   --json            machine-readable JSON output (each hit carries "kb")
+#   --scope NAME      'kb:slug' = one KB only; plain 'slug' = across all selected KBs
+#   --kbs NAME[,..]   KB selection override (default: scripts/kb_sources.json)
+#   --no-update       skip the per-KB incremental index update
+#   rebuild           full rebuild; --kbs selects which KBs (default: all)
 ```
 
-增量：每次 query 前自动扫描 vault 变更并重嵌新增 chunk，无需手动重建。
-（Incremental indexing is automatic on every query — only changed files are re-embedded.）
+Incremental indexing is automatic on every query — each selected KB scans its own vault
+and re-embeds only changed files (seconds-level each); no manual rebuild needed.
 
-## Index test dialog / 索引测试对话框
+## Index test dialog
 
-Browser UI to eyeball retrieval quality: type a query, get chunks with score/path/heading/preview.
+Browser UI to eyeball retrieval quality: type a query, get chunks with
+score/kb/path/heading/preview. Searches the same KB set as the CLI (kb_sources.json).
 
 ```bash
-python "<skill目录>/kb_test.py" [--port 5000]   # 缺依赖时自动用 ~/.kb/.venv 重启
+python "<skill dir>/scripts/kb_test.py" [--port 5000]   # auto-restarts with ~/.kb/.venv if deps are missing
 # then open http://127.0.0.1:5000
 ```
 
-（低分命中也会显示（便于观察阈值效果）；服务仅监听 127.0.0.1，本地测试用。）
+(Low-score hits are shown too, to observe threshold effects; the server listens on
+127.0.0.1 only — local testing.)
 
 ## Migration (copy to another machine)
 
-1. Copy `~/.kb` (including `model/` to skip the ~1.1GB download) **and** this skill folder
-   (scripts live only here).
-2. Delete `~/.kb/.venv` if the target machine differs, then rerun `kb_setup.bat`
-   (or `python kb_setup.py --vault ...`) — it recreates the venv and rebuilds the index if missing.
-（换机器：`~/.kb` + skill 一起拷 → 重跑 setup 即可；模型随夹带走免下载，索引会自动重建。
-venv 含绝对路径，跨机要删掉重由 setup 建。）
+1. Copy `~/.kb` (including `model/` to skip the model download (~0.1–1.1GB depending on the chosen model); the per-KB `kbs/` folders
+   carry their configs and indexes) **and** this skill folder (scripts live only in `scripts/`).
+2. Delete `~/.kb/.venv` if the target machine differs, then rerun `scripts/kb_setup.bat`
+   (or `python scripts/kb_setup.py --name <name> --vault ...` per KB) — it recreates the
+   venv and rebuilds missing indexes.
 
 ## Troubleshooting
 
 - **fastembed won't install** (Python 3.14): recreate the venv with Python 3.12 —
   delete `~/.kb/.venv/`, then `py -3.12 -m venv .venv` and rerun setup.
 - **Model download blocked by proxy**: set `model` in `~/.kb/kb_config.json` to
-  `intfloat/multilingual-e5-large` or `jinaai/jina-embeddings-v2-base-zh`, delete `~/.kb/model/`, rerun setup.
-- **OOM on large vault**: `kb_search.py` already uses `batch_size=4`; reduce further if needed.
-- **`kb_config.json not found` / `vault is empty`**: run `kb_setup.py --vault <dir>` first;
-  the config must have a non-empty `vault`.
+  `Qwen/Qwen3-Embedding-0.6B-Q` or `BAAI/bge-small-zh-v1.5`, delete `~/.kb/model/`, rerun setup.
+- **OOM on large vault**: reduce `perf.batch_size` in `~/.kb/kb_config.json` (e.g. 4) and set `"computed": false` so auto-tuning won't overwrite it; no script change needed.
+- **`kb_config.json not found` / no KBs found**: run `kb_setup.py --name <name> --vault <dir>` first.
+- **`KB '<name>' not found`**: the name isn't under `~/.kb/kbs/` — register it via
+  `kb_setup.py --name`, or fix `scripts/kb_sources.json` / pass `--kbs`.
+- **`KB '<name>' has no index`**: run `kb_search.py rebuild --kbs <name>`.
+- **Relevant hits missing / scores broadly low** (casual short-note corpora score lower
+  overall): lower `min_score` in `scripts/kb_sources.json` (e.g. 0.25), or re-query with
+  `--min-score 0` and judge hits by content relevance.
 - Console prints garbled Chinese: always use `-X utf8` (and `PYTHONIOENCODING=utf-8`).
 
 ## Data boundary
 
 - 100% local computation (fastembed/onnxruntime CPU). Corpus and embeddings never leave the machine.
 - Only network action ever needed: the one-time model download (public weights, via your proxy).
-- （全程本地计算，语料不外发；唯一联网动作是首次模型下载，权重为公开模型。）

@@ -1,11 +1,15 @@
 ---
 name: br-download
-description: Download the latest WB (Work Book) docx of a BR from SharePoint (SAP EWM BR Management site), convert it to md, and incrementally merge it into the BR note under $BR_FOLDER (append-only, differences marked). Use when the user says "sync BR xxxx / download BR xxxx", or when br-analyze needs the latest BR content before analysis.
+description: Full pipeline for "download BR xxxx / sync BR xxxx" — locate the BR folder on SharePoint (SAP EWM BR Management site), download the WB docx to workfolder/, convert to md, and incrementally merge it into the BR note under $BR_FOLDER (append-only, differences marked). The merge into $BR_FOLDER is mandatory — the task is not complete until the Obsidian vault note is updated. Also used when br-analyze needs the latest BR content before analysis.
 ---
 
 # BR WB Download & Incremental Sync
 
 Download the WB docx of a BR from the SharePoint BR Management site (folder `BXBRSWMS-<number>/`), convert it to md, and merge it incrementally into the BR note.
+
+## Completeness Rule (mandatory)
+
+"Download BR xxxx" means the **full pipeline**: locate → download to `workfolder/` → convert to md → **incremental merge into the BR note under `$BR_FOLDER`**. All four steps run in one invocation — never stop after download/conversion: intermediate files in `workfolder/` alone do NOT satisfy the request; the user expects the note in their Obsidian vault (`$BR_FOLDER`) to be updated. Step 4 is not optional — if it fails, report the failure explicitly and retry or ask, rather than declaring the task done.
 
 ## Hard Constraints
 
@@ -44,14 +48,21 @@ If either var is missing or empty, stop and ask the user to configure them in `.
 ### 2. Download the docx
 
 1. Target directory: `workfolder/` (project root, gitignored).
-2. Download with `scripts/sp_download.ps1 -Url "<download.aspx?SourceUrl=<URL-encoded file path>" -OutFile "workfolder/<name>.docx"`. The script uses windowed Edge to trigger the download (lands in the system Downloads folder, then copies to OutFile).
-3. Troubleshooting order: expired profile session (windowed Edge login first) → stale same-name files in Downloads (clean `(n).docx` copies and retry) → insufficient permissions (report to user).
+2. Download with `scripts/sp_download.ps1 -Url "<download.aspx?SourceUrl=<URL-encoded file path>" -OutFile "workfolder/<name>.docx"`. The script uses windowed Edge to trigger the download (lands in the profile Downloads dir or system Downloads folder, then moves it to OutFile and **closes the Edge window** — no leftover minimized browser).
+3. Script behavior (2026-10 field fixes baked in):
+   - Accepts `.docx`/`.doc`/`.pdf`/`.txt` — WB files are not always `.docx` (BR2064's WB was an OOXML file with a `.doc` extension).
+   - Kills stale profile Edge instances before the run (a stale instance breaks the Preferences edit and swallows the download URL); closes the whole profile Edge tree in a `finally` block (found or timeout); a global lock file enforces serial execution (parallel runs share one profile and conflict).
+   - Preferences edit: PS 5.1 `ConvertFrom-Json` fails on empty-string keys in `dual_engine.shared_cookie_data` — the script renames them to `_blank_` before parsing; writes UTF-8 without BOM. A "prefs edit skipped" warning is non-fatal (both Downloads dirs are monitored), but the download then relies on whatever `default_directory` persisted.
+   - Deletes the landed copy after moving, so no `(n).docx` duplicates accumulate.
+4. Troubleshooting order: expired profile session (windowed Edge login first) → stale same-name files in Downloads (clean `(n).docx` copies and retry) → insufficient permissions (report to user). Downloads are polled in both `%LOCALAPPDATA%\ClaudeSharePointProfile\Downloads` and `%USERPROFILE%\Downloads`.
 
 ### 3. Convert to md
 
 ```bash
 pandoc "workfolder/<name>.docx" -t gfm -o "workfolder/<name>.md" --extract-media=workfolder/
 ```
+
+If pandoc is not installed, convert with python-docx (`pip install python-docx`): iterate paragraphs (map `Heading n` styles to `#` levels, list styles to `- ` bullets) and tables to GFM pipe tables. Known trap: a WB stored as `.doc` may actually be an OOXML zip whose `[Content_Types].xml` declares the `wordprocessingml.template.main+xml` content type — python-docx rejects it ("is not a Word file"). Fix by rewriting that string to `wordprocessingml.document.main+xml` in a copy of the zip, then convert.
 
 Read the converted file in full. Fixed WB sections: History / General information / Process requirements (Functional + Quality) / Product specification / Cut-over activities.
 

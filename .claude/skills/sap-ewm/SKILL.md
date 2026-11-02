@@ -1,11 +1,19 @@
 ---
 name: sap-ewm
-description: SAP EWM 系统知识与业务数据查询总索引（经 MCP 实测）。覆盖四块：①业务数据表查询实操（表清单/表间关系、where/fields 大小写规则、ORDIM 双表配方、字段陷阱）②补货 Replenishment ③盘点 Physical Inventory/重盘/容差 ④QM defect（IOT4/IOT5）。查 EWM 数据或问补货/盘点/QM 流程时使用；先读本 SKILL.md 再按需读 references/ 下对应文件。
+description: SAP EWM 系统知识与业务数据查询总索引（经 MCP 实测）。知识型问题（概念/流程/配置）优先经 kb-search 检索本地 KB，再回本 skill references 补充修正。覆盖四块：①业务数据表查询实操（表清单/表间关系、where/fields 大小写规则、ORDIM 双表配方、字段陷阱）②补货 Replenishment ③盘点 Physical Inventory/重盘/容差 ④QM defect（IOT4/IOT5）。查 EWM 数据或问补货/盘点/QM 流程时使用；先读本 SKILL.md 再按需读 references/ 下对应文件。
 ---
 
 # SAP EWM
 
-本 skill 是 EWM 知识与查询实操的总入口。按场景读对应 reference（均在 `references/` 下），先读再作答：
+本 skill 是 EWM 知识与查询实操的总入口。
+
+## 知识型问题：优先 kb-search
+
+涉及 EWM 概念/流程/配置/为什么等知识型问题（如某策略是什么、某流程如何配置）时，**先调用 `kb-search` skill 做本地知识库语义检索**，命中后按其作答规范回答；KB 未命中或只有零星信息时，再回到本 skill 的 references/ 实测知识补充与修正。查**实时业务数据**（表记录、单据状态）不适用此规则，直接走下方数据查询流程。
+
+## 场景与 reference
+
+按场景读对应 reference（均在 `references/` 下），先读再作答：
 
 | 场景 | reference 文件 |
 |---|---|

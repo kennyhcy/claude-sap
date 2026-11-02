@@ -1,14 +1,16 @@
 #!/usr/bin/env python
-"""kb_test.py — kb 文件夹内的向量索引测试对话框 (Flask + HTML5).
+"""kb_test.py — vector index test dialog for the kb-search skill (Flask + HTML5).
 
-单文件 Web UI: 输入查询语句, 调 kb_search.py 的检索逻辑, 返回命中 chunk
-(含 score/路径/标题链/元数据/内容预览). 用于快速验证向量索引质量, 不承担生产用途.
+Single-file Web UI: type a query, it calls kb_search.py's search logic and
+returns hit chunks (score/kb/path/heading chain/metadata/content preview).
+Searches the KB set selected by scripts/kb_sources.json (same as the CLI).
+For quickly eyeballing vector index quality; not intended for production use.
 
-运行 (使用 ~/.kb/.venv, setup 建立):
-  python kb_test.py [--port 5000]     # 脚本在 skill 目录; 缺依赖时自动用 ~/.kb/.venv 重启
-然后浏览器打开 http://127.0.0.1:5000
+Run (using ~/.kb/.venv, created by setup):
+  python kb_test.py [--port 5000]     # script in the skill's scripts/ folder; auto-restarts with ~/.kb/.venv if deps are missing
+Then open http://127.0.0.1:5000 in a browser.
 
-依赖: flask (kb_setup.py 已随 fastembed 一并装入 ~/.kb/.venv).
+Dependency: flask (installed by kb_setup.py alongside fastembed into ~/.kb/.venv).
 """
 from __future__ import annotations
 
@@ -17,19 +19,21 @@ import sys
 import time
 from pathlib import Path
 
-# --- Windows 控制台 UTF-8 ---
+# --- Windows console UTF-8 ---
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-# 让 kb_search.py (同目录, skill 内) 可导入, 其按 ~/.kb 定位 config/index/model
+# Make kb_search.py (same folder, inside the skill) importable; it locates
+# config/index/model via ~/.kb itself
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def _reexec_with_kb_venv() -> None:
-    """当前解释器缺 fastembed/onnxruntime 时, 若 ~/.kb/.venv 存在则用它重启自己.
+    """If the current interpreter lacks fastembed/onnxruntime, restart with ~/.kb/.venv when present.
 
-    依赖装在 KB 数据目录的 venv 里; 防止误用系统 python.
+    Dependencies live in the KB data folder's venv; guards against accidentally
+    using the system python.
     """
     import importlib.util
     if importlib.util.find_spec("onnxruntime") is not None:
@@ -42,7 +46,7 @@ def _reexec_with_kb_venv() -> None:
         sys.stderr.write("ERROR: KB venv python is missing onnxruntime — rerun kb_setup.py.\n")
         sys.exit(2)
     print(f"[kb_test] restarting with KB venv python: {venv_py}", file=sys.stderr)
-    # subprocess 而非 os.execv: Windows 路径含空格时 execv 参数重组会损坏
+    # subprocess instead of os.execv: execv argument re-assembly breaks when the Windows path contains spaces
     import subprocess
     subprocess.check_call([str(venv_py), "-X", "utf8", str(Path(__file__).resolve()), *sys.argv[1:]])
     sys.exit(0)
@@ -56,12 +60,17 @@ except ImportError:
     sys.stderr.write("ERROR: flask not installed. Run: pip install flask (in the KB venv)\n")
     sys.exit(2)
 
-import kb_search  # noqa: E402  (同目录; 模块加载时已完成 ~/.kb config 校验)
+import kb_search  # noqa: E402  (same folder; config validated lazily via kb_search.ensure_ready())
+
+# Validate the environment up front (global config, migration, KB selection) and
+# warm the per-KB status used by the header. Incremental updates still run on
+# each search (same as the CLI).
+KBS = kb_search.ensure_ready()
 
 app = Flask(__name__)
 
 PAGE = """<!doctype html>
-<html lang="zh">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -87,42 +96,54 @@ PAGE = """<!doctype html>
 </style>
 </head>
 <body>
-<h1>kb_search 向量索引测试</h1>
-<p class="meta">vault: {{ vault }} &nbsp;|&nbsp; model: {{ model }} &nbsp;|&nbsp; chunks: {{ n_chunks }}</p>
-<form class="bar" onsubmit="return doSearch()">
-  <input type="text" id="q" placeholder="输入查询语句 (中英皆可)…" autofocus>
-  <button type="submit">Search</button>
+<h1>kb_search vector index test</h1>
+<p class="meta">model: {{ model }} &nbsp;|&nbsp; kbs: {{ kb_names }} &nbsp;|&nbsp; chunks: {{ n_chunks }} ({{ per_kb }}) &nbsp;|&nbsp; threshold: {{ min_score }}</p>
+<form class="bar" onsubmit="event.preventDefault(); doSearch()">
+  <input type="text" id="q" placeholder="Type a query (any language)…" autofocus>
+  <button type="submit" id="btn">Search</button>
 </form>
 <p class="status" id="status"></p>
 <div id="results"></div>
 <script>
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g,
+    c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 async function doSearch() {
   const q = document.getElementById('q').value.trim();
   const status = document.getElementById('status');
   const box = document.getElementById('results');
-  if (!q) return false;
+  const btn = document.getElementById('btn');
+  if (!q) return;
   status.textContent = 'searching…';
   box.innerHTML = '';
+  btn.disabled = true;
   const t0 = performance.now();
-  const r = await fetch('/api/search', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({q, k: 8})
-  });
-  const hits = await r.json();
-  const ms = Math.round(performance.now() - t0);
-  if (!hits.length) { status.textContent = `NO HIT (${ms} ms)`; return false; }
-  status.textContent = `${hits.length} hits in ${ms} ms`;
-  for (const h of hits) {
-    const d = document.createElement('div');
-    d.className = 'hit' + (h.score < 0.35 ? ' empty' : '');
-    const meta = [h.rel, h.heading].filter(Boolean).join(' | ') +
-                 (h.meta_str ? ' | ' + h.meta_str : '');
-    d.innerHTML = `<div class="meta">${meta}</div>` +
-                  `<span class="score">${h.score.toFixed(3)}</span>` +
-                  `<pre>${h.text}</pre>`;
-    box.appendChild(d);
+  try {
+    const r = await fetch('/api/search', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({q, k: 8})
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const hits = await r.json();
+    const ms = Math.round(performance.now() - t0);
+    if (!hits.length) { status.textContent = `NO HIT (${ms} ms)`; return; }
+    status.textContent = `${hits.length} hits in ${ms} ms`;
+    for (const h of hits) {
+      const d = document.createElement('div');
+      d.className = 'hit' + (h.score < {{ min_score }} ? ' empty' : '');
+      const meta = [h.kb, h.rel, h.heading].filter(Boolean).map(escapeHtml).join(' | ') +
+                   (h.meta_str ? ' | ' + escapeHtml(h.meta_str) : '');
+      d.innerHTML = `<div class="meta">${meta}</div>` +
+                    `<span class="score">${h.score.toFixed(3)}</span>` +
+                    `<pre>${escapeHtml(h.text)}</pre>`;
+      box.appendChild(d);
+    }
+  } catch (err) {
+    status.textContent = `search failed: ${err.message}`;
+  } finally {
+    btn.disabled = false;
   }
-  return false;
 }
 document.getElementById('q').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
@@ -134,9 +155,15 @@ document.getElementById('q').addEventListener('keydown', e => {
 
 @app.route("/", methods=["GET"])
 def index():
+    status = kb_search.kb_status()
+    per_kb = ", ".join(f"{s['name']}: {s['n_chunks']}" for s in status)
     return render_template_string(
-        PAGE, vault=kb_search.VAULT, model=kb_search.MODEL_NAME,
-        n_chunks=kb_search.STATE["n_chunks"],
+        PAGE, model=kb_search.MODEL_NAME,
+        kb_names=", ".join(kb.name for kb in KBS),
+        n_chunks=sum(s["n_chunks"] for s in status),
+        per_kb=per_kb or "(no index loaded yet — run a search)",
+        # red-flag line follows the skill-side threshold (kb_sources.json), same as the CLI
+        min_score=kb_search.SOURCES_MIN_SCORE if kb_search.SOURCES_MIN_SCORE is not None else kb_search.DEFAULT_MIN_SCORE,
     )
 
 
@@ -148,12 +175,13 @@ def api_search():
     if not q:
         return []
     t0 = time.time()
-    hits = kb_search.search(q, k=k, min_score=0.0)  # 测试页不过滤, 低分也显示
+    hits = kb_search.search(q, k=k, min_score=0.0)  # test page does not filter; low scores shown too
     ms = int((time.time() - t0) * 1000)
     print(f"[kb_test] {ms} ms  k={k}  {q!r}", file=sys.stderr)
     return [
         {
             "score": s,
+            "kb": c.get("kb", ""),
             "rel": c["rel"],
             "heading": c.get("heading", ""),
             "meta_str": " ".join(
@@ -163,7 +191,7 @@ def api_search():
             ),
             "text": c["text"][:1500],
         }
-        for s, c in hits
+        for s, c, _kb in hits
     ]
 
 

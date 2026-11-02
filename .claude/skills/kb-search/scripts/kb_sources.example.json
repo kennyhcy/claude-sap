@@ -1,0 +1,5 @@
+{
+  "_comment": "KB selection for this skill copy: the CLI auto-reads this file (kb_sources.json, same name without .example) as its default KB set; --kbs overrides ad hoc. KB names refer to folders under ~/.kb/kbs/. Optional min_score: similarity threshold for query hits (CLI --min-score overrides; default 0.3 when unset) — lower it (e.g. 0.25) for corpora of casual short notes; hits are still judged by content relevance, not score alone. Copy this file to kb_sources.json and edit.",
+  "kbs": ["default"],
+  "min_score": 0.3
+}

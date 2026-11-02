@@ -50,12 +50,12 @@ Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*
 |Category|Skill|Description|
 |-|-|-|
 |BR/defect work|`br-note` / `defect-note`|Create & find BR / Defect notes under `$BR_FOLDER` / `$DEFECT_FOLDER`|
-|BR/defect work|`br-download`|Download a BR's WB docx from SharePoint and incrementally sync it into the note|
+|BR/defect work|`br-download`|Full pipeline: download a BR's WB docx from SharePoint, convert to md, and incrementally sync it into the note (mandatory end-to-end)|
 |BR/defect work|`br-analyze` / `defect-analyze`|Section paradigm & write rules for BR / Defect analysis results|
 |Integration|`br-jira-query`|Intranet Jira issue read, JQL search, comment append|
 |Integration|`defect-alm-query`|Bosch ALM 24 defect read/write (curl + session cookie)|
 |Integration|`docupedia-download`|Download Docupedia pages and save them as KB md files|
-|SAP knowledge/query|`sap-ewm`|EWM knowledge & business data query master index (details in references/)|
+|SAP knowledge/query|`sap-ewm`|EWM knowledge & business data query master index (knowledge questions via kb-search first; details in references/)|
 |SAP knowledge/query|`sap-basic-data-query`|SAP cross-module general knowledge (IDoc/OData/BAPI/CDS View/SPRO etc.)|
 |SAP knowledge/query|`sap-error-explain`|Explain SAP/EWM error messages to key users|
 |SAP knowledge/query|`sap-abc-reclassification`|Reclassify material ABC indicators by warehouse-task frequency|

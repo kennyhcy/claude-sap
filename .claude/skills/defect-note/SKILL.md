@@ -1,11 +1,16 @@
 ---
 name: defect-note
-description: Create and find defect notes in the folder configured by $DEFECT_FOLDER, storing defect content and analysis results. Use when the work-list workflow or the user asks to save a defect as a note, create a defect note, or find a defect note.
+description: Create defect notes (and look one up by exact defect number) in the folder configured by $DEFECT_FOLDER, storing defect content and analysis results. Use when the work-list workflow or the user asks to save a defect as a note or create a defect note. Searching/finding defect notes by content or topic is NOT this skill — use the kb-search skill (scope defects).
 ---
 
 # Defect Note
 
-Create and find defect notes in the folder set by the env var `DEFECT_FOLDER`.
+Create defect notes (and locate an existing one by exact defect number) in the folder set by the env var `DEFECT_FOLDER`.
+
+## Lookup vs Search (mandatory routing)
+
+- **Exact lookup by defect number** (find-before-create, cache hit): this skill, step 3 — a plain Glob on `Defect <number>*`, not a search.
+- **Any content/topic/fuzzy search over defect notes** ("有没有处理过类似 dump 的 defect", historical similar cases): use the `kb-search` skill (vector search, `--scope defects`), which indexes `$DEFECT_FOLDER` as part of its vault. Do not reimplement searching here with Grep/Glob sweeps.
 
 ## Input Parsing
 
@@ -75,7 +80,7 @@ Rules: the first line is the creation timestamp (`YYYY-MM-DD HH:mm`, local time 
 ## Edge Cases
 
 - A same-name/same-number file exists → inform and stop; never overwrite.
-- Old notes may have been moved into `$DEFECT_FOLDER/_Closed/`; include that directory when searching.
+- Old notes may have been moved into `$DEFECT_FOLDER/_Closed/`; include that directory in the exact-number lookup.
 
 ## Sync Incremental Update Rules (used by the work-list workflow sync phase)
 
