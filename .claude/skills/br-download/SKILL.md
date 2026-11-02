@@ -1,21 +1,31 @@
 ---
 name: br-download
-description: Full pipeline for "download BR xxxx / sync BR xxxx" — locate the BR folder on SharePoint (SAP EWM BR Management site), download the WB docx to workfolder/, convert to md, and incrementally merge it into the BR note under $BR_FOLDER (append-only, differences marked). The merge into $BR_FOLDER is mandatory — the task is not complete until the Obsidian vault note is updated. Also used when br-analyze needs the latest BR content before analysis.
+description: Full pipeline for "download BR xxxx / sync BR xxxx" — locate the BR folder on SharePoint (SAP EWM BR Management site), download every document in it (WB, FD, ...) to workfolder/, convert each to md (python-docx via scripts/docx2md.py, media positions marked [图片]/[嵌入对象]), and incrementally merge ONLY the WB into the BR note under $BR_FOLDER (append-only, differences marked). Other documents (FD/…) are saved as standalone md files next to the note and never merged into it. The task is not complete until the vault ($BR_FOLDER) has the updated WB merge and all companion md files. Also used when br-analyze needs the latest BR content before analysis.
 ---
 
-# BR WB Download & Incremental Sync
+# BR Document Download & WB Incremental Sync
 
-Download the WB docx of a BR from the SharePoint BR Management site (folder `BXBRSWMS-<number>/`), convert it to md, and merge it incrementally into the BR note.
+Download the documents of a BR from the SharePoint BR Management site (folder `BXBRSWMS-<number>/`), convert them to md, and merge the WB incrementally into the BR note.
 
 ## Completeness Rule (mandatory)
 
-"Download BR xxxx" means the **full pipeline**: locate → download to `workfolder/` → convert to md → **incremental merge into the BR note under `$BR_FOLDER`**. All four steps run in one invocation — never stop after download/conversion: intermediate files in `workfolder/` alone do NOT satisfy the request; the user expects the note in their Obsidian vault (`$BR_FOLDER`) to be updated. Step 4 is not optional — if it fails, report the failure explicitly and retry or ask, rather than declaring the task done.
+"Download BR xxxx" means the **full pipeline**: locate → download **all** documents in the BR folder to `workfolder/` → convert each to md → **WB-only incremental merge into the BR note under `$BR_FOLDER`** + companion md files placed next to the note. All steps run in one invocation — never stop after download/conversion: intermediate files in `workfolder/` alone do NOT satisfy the request; the user expects the Obsidian vault (`$BR_FOLDER`) updated. If any step fails, report the failure explicitly and retry or ask, rather than declaring the task done.
+
+## Multi-file Rule (mandatory)
+
+A BR folder on SharePoint usually holds **more than one document** — the WB (Work Book) and optionally an FD (Functional Documentation), test docs, attachments, etc.
+
+- **Download and convert ALL of them** — not just the WB.
+- **Only the WB is merged into the BR note.** The note mirrors the WB structure (Scope/PR/PS map to WB sections); FD and other documents have their own structure and must NOT be folded into the note.
+- Every non-WB document is saved as a **standalone md file** in the note's folder (next to the `BR <number> ....md` note), named after the original file, e.g. `BR 1649 FD.md`, `BR 1649 Test Protocol.md`. Prefix with `BR <number>` so vault search stays grouped.
+- In the note's log block, append one line per non-WB document: `<now> : Saved SharePoint FD -> <note-folder>/<name>.md (standalone, not merged)`.
+- Reference (optional): the note may mention the companion md in its Scope/PR text as a `[Comment]` pointer, but the content itself stays in the standalone file.
 
 ## Hard Constraints
 
 - **Incremental, never delete**: content already in the note but absent from the new WB is kept; source differences are marked with `[Comment]` lines or log lines, never silently removed.
 - SharePoint requires SSO: bare WebFetch/curl gets 403; use this skill's Edge scripts (`scripts/sp_fetch.ps1` / `sp_download.ps1`).
-- Output files go to `workfolder/` (project output directory rule).
+- Output files go to `workfolder/` (project output directory rule); the vault copies (WB merge + companion mds) go to `$BR_FOLDER`.
 
 ## SharePoint Access Mechanism
 
@@ -34,43 +44,53 @@ If either var is missing or empty, stop and ask the user to configure them in `.
 
 ## Steps
 
-### 1. Locate the BR folder and file
+### 1. Locate the BR folder and files
 
 1. Verify `BR_FOLDER`, `SP_BR_SITE`, `SP_BR_FOLDERS` are set via Bash.
-2. For each folder name in `$SP_BR_FOLDERS` (in order), fetch the list-page DOM of its BR sub-folder with `scripts/sp_fetch.ps1 -Url "<folder AllItems.aspx URL>"` (headless Edge --dump-dom):
-   `<SP_BR_SITE>/Shared%20Documents/Forms/AllItems.aspx?id=<URL-encoded path %2Fsites%2F...%2FShared%20Documents%2F<folder>%2FBXBRSWMS%2D<zero-padded number>>`
-   More reliable (avoids the async-loaded list-page DOM): query the folder REST API the same way — `.../_api/web/GetFolderByServerRelativeUrl(%27/sites/20032140/Shared%20Documents/<folder>/BXBRSWMS-0NNN%27)/Files` — and read `<d:Name>` entries from the XML dump.
+2. For each folder name in `$SP_BR_FOLDERS` (in order), query the folder REST API with `scripts/sp_fetch.ps1 -Url "..."` (headless Edge --dump-dom):
+   `.../_api/web/GetFolderByServerRelativeUrl(%27/sites/20032140/Shared%20Documents/<folder>/BXBRSWMS-0NNN%27)/Files` — and read the file paths from the XML dump (extract `GetFileByServerRelativePath(decodedurl='...')` values; unquote `%20`).
    Stop at the first folder where the sub-folder yields at least one `.docx`. Empty result in one folder is not an error — continue with the next folder (the BR may be done/cancelled and moved).
-3. Extract filenames from the DOM/REST XML. Beware: the AllItems.aspx list page loads its file list asynchronously — the dumped DOM may contain no filenames at all even when files exist; prefer the REST API variant. WB may come as `.docx`, `.pdf` or `.txt` — accept all three. If the title line contains "Sign in", stop and ask the user to log in first.
+3. **Collect every document** in the sub-folder (WB + FD + others). The AllItems.aspx list page loads its file list asynchronously — its dumped DOM may contain no filenames at all even when files exist; prefer the REST API variant. Files may come as `.docx`, `.doc`, `.pdf` or `.txt` — accept all four. If the title line contains "Sign in", stop and ask the user to log in first.
    Edge profile conflict: if a windowed Edge is running on the same profile, headless start fails (exit=21); ask the user to close it first.
 4. No docx in any configured folder or no sub-folder at all → report as-is and stop; never guess filenames.
 
-### 2. Download the docx
+### 2. Download the documents
 
-1. Target directory: `workfolder/` (project root, gitignored).
-2. Download with `scripts/sp_download.ps1 -Url "<download.aspx?SourceUrl=<URL-encoded file path>" -OutFile "workfolder/<name>.docx"`. The script uses windowed Edge to trigger the download (lands in the profile Downloads dir or system Downloads folder, then moves it to OutFile and **closes the Edge window** — no leftover minimized browser).
+1. Target directory: `workfolder/` (project root, gitignored). Download **each** document.
+2. Download with `scripts/sp_download.ps1 -Url "<download.aspx?SourceUrl=<URL-encoded file path>" -OutFile "workfolder/<name>"`. The script uses windowed Edge to trigger the download (lands in the profile Downloads dir or system Downloads folder, then moves it to OutFile and **closes the Edge window** — no leftover minimized browser). Run serially, one file at a time (the script enforces a global lock — parallel runs share one profile and conflict).
 3. Script behavior (2026-10 field fixes baked in):
    - Accepts `.docx`/`.doc`/`.pdf`/`.txt` — WB files are not always `.docx` (BR2064's WB was an OOXML file with a `.doc` extension).
-   - Kills stale profile Edge instances before the run (a stale instance breaks the Preferences edit and swallows the download URL); closes the whole profile Edge tree in a `finally` block (found or timeout); a global lock file enforces serial execution (parallel runs share one profile and conflict).
+   - Kills stale profile Edge instances before the run (a stale instance breaks the Preferences edit and swallows the download URL); closes the whole profile Edge tree in a `finally` block (found or timeout); a global lock file enforces serial execution.
    - Preferences edit: PS 5.1 `ConvertFrom-Json` fails on empty-string keys in `dual_engine.shared_cookie_data` — the script renames them to `_blank_` before parsing; writes UTF-8 without BOM. A "prefs edit skipped" warning is non-fatal (both Downloads dirs are monitored), but the download then relies on whatever `default_directory` persisted.
    - Deletes the landed copy after moving, so no `(n).docx` duplicates accumulate.
 4. Troubleshooting order: expired profile session (windowed Edge login first) → stale same-name files in Downloads (clean `(n).docx` copies and retry) → insufficient permissions (report to user). Downloads are polled in both `%LOCALAPPDATA%\ClaudeSharePointProfile\Downloads` and `%USERPROFILE%\Downloads`.
 
-### 3. Convert to md
+### 3. Convert to md (each document)
+
+Use the skill's converter (python-docx; `pip install python-docx` if missing — use the **system python**, never the kb-search venv):
 
 ```bash
-pandoc "workfolder/<name>.docx" -t gfm -o "workfolder/<name>.md" --extract-media=workfolder/
+python -X utf8 "<skill dir>/scripts/docx2md.py" "workfolder/<name>.docx" "workfolder/<name>.md" "<MEDIA_PREFIX>" "<vault>/_attachments"
 ```
 
-If pandoc is not installed, convert with python-docx (`pip install python-docx`): iterate paragraphs (map `Heading n` styles to `#` levels, list styles to `- ` bullets) and tables to GFM pipe tables. Known trap: a WB stored as `.doc` may actually be an OOXML zip whose `[Content_Types].xml` declares the `wordprocessingml.template.main+xml` content type — python-docx rejects it ("is not a Word file"). Fix by rewriting that string to `wordprocessingml.document.main+xml` in a copy of the zip, then convert.
+- `MEDIA_PREFIX`: `<BR number zero-padded? no — plain><TYPE>`, e.g. `BR1649FD`, `BR1649WB` — unique per document, so multiple BRs and docs never collide.
+- `<vault>/_attachments`: the **global** `_attachments/` folder under `$BR_FOLDER`'s vault root (e.g. `.../Work Notes/_attachments/`). Extracted media lands there; create it if missing.
+- `docx2md.py` preserves true document order (paragraphs and tables interleaved), maps `Heading n` styles to `#` levels, list styles to `- ` bullets, and tables to GFM pipe tables (blank line before the table + `|---|` separator after the header row — both are mandatory for GFM rendering).
+- **Media handling (mandatory)**: images are extracted to the attachments folder and become Obsidian wiki-embeds `![[BR1649FD-1.png]]` at their original position (also inside table cells). Same image referenced twice is stored once and embedded twice (rId dedupe). Non-image OLE objects cannot be extracted — they become `[嵌入对象]` placeholders. If no attachments dir is given (legacy mode), images degrade to `[图片]` placeholders — always pass the two extra args in this skill's flow.
+- Known trap: a WB stored as `.doc` may actually be an OOXML zip whose `[Content_Types].xml` declares the `wordprocessingml.template.main+xml` content type — python-docx rejects it ("is not a Word file"). Fix by rewriting that string to `wordprocessingml.document.main+xml` in a copy of the zip, then convert.
+- PDF/txt files need no docx conversion — the txt is already plain; for pdf, read it with the Read tool and note in the md that it was rendered from pdf.
 
-Read the converted file in full. Fixed WB sections: History / General information / Process requirements (Functional + Quality) / Product specification / Cut-over activities.
+Read the converted **WB** in full. Fixed WB sections: History / General information / Process requirements (Functional + Quality) / Product specification / Cut-over activities.
 
-### 4. Incremental merge into the BR note
+### 4. Merge WB into the BR note; save other docs as companion mds
 
-Glob `$BR_FOLDER` (including `_Closed/`) for `BR <number>*`; if the note is missing, create the skeleton following the br-note skill's template (the workflow/main session invokes br-note; this skill does not call other skills), then do a full fill (no existing content to protect).
+Glob `$BR_FOLDER` (including `_Closed/`) for `BR <number>*`. The note lives in a per-BR sub-folder `BR <number> <title>/`.
 
-When the note exists, compare the WB md against the note section by section and merge in the direction "WB → note", **append-only**. **Language rule (mandatory): never translate — the WB's original language is authoritative; merged WB content (requirement items, [Comment]s, table/form/FM names) goes into the note verbatim in the original language; do not paraphrase or render it in another language.**
+**Non-WB documents**: copy each converted md from `workfolder/` into the note's folder as a standalone file named `BR <number> <TYPE>.md` (TYPE from the original filename, e.g. `FD`). Never merge their content into the note.
+
+**WB merge**: if the note is missing, create the skeleton following the br-note skill's template (the workflow/main session invokes br-note; this skill does not call other skills), then do a full fill (no existing content to protect).
+
+When the note exists, compare the WB md against the note section by section and merge in the direction "WB → note", **append-only**. **Language rule (mandatory): never translate — the WB's original language is authoritative; merged WB content (requirement items, [Comment]s, table/form/FM names) goes into the note verbatim in the original language; do not paraphrase or render it in another language.** WB images become `[图片]`-style markers with a pointer to the workfolder md.
 
 | WB section | Note target | Rule |
 |---|---|---|
@@ -89,7 +109,7 @@ When the note exists, compare the WB md against the note section by section and 
 
 **Conflict (both sides have it, content differs)**: keep the note's version and append `[Comment] (sync <date>) Differs from WB v<version>: WB says "<WB excerpt>", note kept / to be confirmed.`
 
-After syncing: append a sync record to the log block (time, WB version, difference summary), and return a summary (what was added, what was marked, note path, workfolder docx/md paths).
+After syncing: append a sync record to the log block (time, WB version, difference summary, plus one line per saved companion md), and return a summary (what was added, what was marked, note path, companion md paths, workfolder docx/md paths).
 
 ## Notes
 

@@ -14,7 +14,7 @@ An agent with full knowledge of the SAP S/4 HANA system. Connected to SAP S/4 HA
 claude-sap/
 ├── .claude/
 │   ├── agents/          # 2 agent definitions (abaper, clerk)
-│   ├── skills/          # 19 skills (each with SKILL.md + optional references/, scripts/)
+│   ├── skills/          # 20 skills (each with SKILL.md + optional references/, scripts/)
 │   ├── workflows/       # 3 workflow orchestration scripts (work-list / work-analyze / tr-check)
 │   └── settings.json    # PreToolUse hook: SAP write-operation tools force "ask" interception
 ├── CLAUDE.md            # Project master instructions (routing, conventions, authorization red lines)
@@ -43,14 +43,15 @@ Routed by role; the main Claude dispatches based on frontmatter `description`:
 
 \---
 
-## Skills (19)
+## Skills (20)
 
 Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*` / `kb-*` / `bosch-*`); ownership and index rules are described in the "Skill-Agent 索引同步规则" section of [`clerk.md`](.claude/agents/clerk.md). Multi-skill orchestration lives in `.claude/workflows/`:
 
 |Category|Skill|Description|
 |-|-|-|
 |BR/defect work|`br-note` / `defect-note`|Create & find BR / Defect notes under `$BR_FOLDER` / `$DEFECT_FOLDER`|
-|BR/defect work|`br-download`|Full pipeline: download a BR's WB docx from SharePoint, convert to md, and incrementally sync it into the note (mandatory end-to-end)|
+|BR/defect work|`br-download`|Full pipeline: download all docs (WB/FD/…) of a BR from SharePoint, convert to md, merge only the WB into the note, save the rest as standalone mds|
+|BR/defect work|`defect-download`|Full pipeline: fetch a defect from ALM 24 (description + comments), create the note folder + md under `$DEFECT_FOLDER`, download all images to `_attachments/` as wiki-embeds|
 |BR/defect work|`br-analyze` / `defect-analyze`|Section paradigm & write rules for BR / Defect analysis results|
 |Integration|`br-jira-query`|Intranet Jira issue read, JQL search, comment append|
 |Integration|`defect-alm-query`|Bosch ALM 24 defect read/write (curl + session cookie)|
