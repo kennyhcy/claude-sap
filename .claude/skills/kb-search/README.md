@@ -19,8 +19,7 @@ needed): a global shared part (embedding model, venv, perf tuning) plus one fold
     ├── kb_test.py                 # vector index test dialog (Flask + HTML5, browser UI)
     ├── kb_setup.bat               # Windows one-click setup (prompts for vault dir + KB name)
     ├── kb_config.example.json     # per-KB config template
-    ├── kb_sources.example.json    # skill-side KB selection template
-    └── kb_sources.json            # (create from the example) default KB set for this skill copy
+    └── (no skill-side config file — the KB set comes from the kb_vaults / kb_min_score env vars)
 ```
 
 ```
@@ -43,11 +42,12 @@ path component).
 - **Register a KB**: `python scripts/kb_setup.py --name sap-docs --vault "C:\path\to\notes"`.
   Rerunning with the same `--name` updates that KB's vault only when `--vault` is given;
   re-pointing an existing KB name to a different vault is refused (register a new name instead).
-- **Select KBs per skill copy**: `scripts/kb_sources.json` (next to the scripts; see
-  `kb_sources.example.json`) — `{"kbs": ["default", "sap-docs"], "min_score": 0.3}`. Each AI tool's skill
-  copy picks its own default set: shared KBs plus/minus exclusive ones. The CLI reads it
-  automatically. The optional `min_score` key sets this skill copy's similarity threshold
-  for query hits (resolution order: CLI `--min-score` > this key > built-in default `0.3`).
+- **Select KBs per skill copy**: the env vars `kb_vaults` (space-separated KB names,
+  e.g. `work-notes sap-docs`; configured as a JSON array in the project's `.env.json`,
+  injected by the launcher) and `kb_min_score` (similarity threshold, optional). Each AI
+  tool's skill copy picks its own default set: shared KBs plus/minus exclusive ones. The
+  CLI reads them automatically. `kb_min_score` sets this skill copy's similarity threshold
+  for query hits (resolution order: CLI `--min-score` > env var > built-in default `0.2`).
 - **Ad-hoc override**: `--kbs name1,name2` on `query` and `rebuild`. For `rebuild` the
   default is **all discovered KBs**.
 - **Fallback when no selection exists**: the `default` KB if present; else the single
@@ -108,7 +108,7 @@ overwritten.)
 **The scripts themselves contain no vault/model-specific config.** Global concerns
 (model, perf, output params) live in `~/.kb/kb_config.json`; everything per-KB (vault,
 chunking, excludes, aliases) lives in `~/.kb/kbs/<name>/kb_config.json`; the skill-side
-selection lives in `scripts/kb_sources.json`.
+selection lives in the `kb_vaults` / `kb_min_score` env vars (project `.env.json`).
 
 **Global config (`~/.kb/kb_config.json`)**:
 
@@ -153,8 +153,9 @@ are normal.
 
 ## AI-tool integration
 
-**Claude Code (this skill)**: install this skill; create `scripts/kb_sources.json` with
-the KB names this tool should search. Nothing else to configure — scripts resolve `~/.kb`
+**Claude Code (this skill)**: install this skill; set the `kb_vaults` env var (and
+optionally `kb_min_score`) in the project's `.env.json` with the KB names this tool
+should search. Nothing else to configure — scripts resolve `~/.kb`
 themselves. If the KB data folder is missing or incomplete, the skill's initialization
 flow runs `kb_setup.py` for you.
 
@@ -167,11 +168,11 @@ PYTHONIOENCODING=utf-8 "$HOME/.kb/.venv/Scripts/python.exe" -X utf8 "<skill dir>
 
 # query options
 #   --k N             number of results (default 8)
-#   --min-score F     similarity threshold (default: kb_sources.json 'min_score' or 0.3)
+#   --min-score F     similarity threshold (default: kb_min_score env var or 0.2)
 #   --files           list hit files only (dedupe key: kb + rel)
 #   --json            machine-readable JSON output (each hit carries "kb")
 #   --scope NAME      'kb:slug' = one KB only; plain 'slug' = across all selected KBs
-#   --kbs NAME[,..]   KB selection override (default: scripts/kb_sources.json)
+#   --kbs NAME[,..]   KB selection override (default: kb_vaults env var)
 #   --no-update       skip the per-KB incremental index update
 #   rebuild           full rebuild; --kbs selects which KBs (default: all)
 ```
@@ -182,7 +183,7 @@ and re-embeds only changed files (seconds-level each); no manual rebuild needed.
 ## Index test dialog
 
 Browser UI to eyeball retrieval quality: type a query, get chunks with
-score/kb/path/heading/preview. Searches the same KB set as the CLI (kb_sources.json).
+score/kb/path/heading/preview. Searches the same KB set as the CLI (kb_vaults env var).
 
 ```bash
 python "<skill dir>/scripts/kb_test.py" [--port 5000]   # auto-restarts with ~/.kb/.venv if deps are missing
@@ -209,10 +210,10 @@ python "<skill dir>/scripts/kb_test.py" [--port 5000]   # auto-restarts with ~/.
 - **OOM on large vault**: reduce `perf.batch_size` in `~/.kb/kb_config.json` (e.g. 4) and set `"computed": false` so auto-tuning won't overwrite it; no script change needed.
 - **`kb_config.json not found` / no KBs found**: run `kb_setup.py --name <name> --vault <dir>` first.
 - **`KB '<name>' not found`**: the name isn't under `~/.kb/kbs/` — register it via
-  `kb_setup.py --name`, or fix `scripts/kb_sources.json` / pass `--kbs`.
+  `kb_setup.py --name`, or fix the `kb_vaults` env var / pass `--kbs`.
 - **`KB '<name>' has no index`**: run `kb_search.py rebuild --kbs <name>`.
 - **Relevant hits missing / scores broadly low** (casual short-note corpora score lower
-  overall): lower `min_score` in `scripts/kb_sources.json` (e.g. 0.25), or re-query with
+  overall): lower `kb_min_score` in `.env.json` (e.g. 0.15), or re-query with
   `--min-score 0` and judge hits by content relevance.
 - Console prints garbled Chinese: always use `-X utf8` (and `PYTHONIOENCODING=utf-8`).
 

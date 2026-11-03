@@ -39,7 +39,7 @@ description: mcp-abap-adt-b 写入工具（CreateObject/UpdateObjectSource/Activ
 
 ## 多系统选择（system 参数）
 
-写入工具（`CreateObject`/`UpdateObjectSource`/`ActivateObject`）同样支持可选 `system` 参数指定目标 SAP 系统 id；不传则用默认系统。多系统配置与默认系统选择见 `sap-basic-data-query` skill。单系统场景无需关心。**注意**：一次创建/更新/激活的完整流程（POST->GET ETag->PUT->Activate）须在**同一个 system** 上进行，不要中途换系统--系统在工具调用层已按 `system` 参数隔离 CSRF token/cookie，传同一个 id 即可保证一致。
+写入工具（`CreateObject`/`UpdateObjectSource`/`ActivateObject`）同样支持可选 `system` 参数指定目标 SAP 系统 id；不传则用默认系统。多系统经 MCP 的 `.env` 前缀变量配置（`SAP_URL_<SYSTEM>`/`SAP_USERNAME_<SYSTEM>`/`SAP_PASSWORD_<SYSTEM>`/`SAP_CLIENT_<SYSTEM>`，默认系统由 `SAP_DEFAULT_SYSTEM` 指定）；单系统场景无需关心。**注意**：一次创建/更新/激活的完整流程（POST->GET ETag->PUT->Activate）须在**同一个 system** 上进行，不要中途换系统--系统在工具调用层已按 `system` 参数隔离 CSRF token/cookie，传同一个 id 即可保证一致。
 
 ## 源码要求
 

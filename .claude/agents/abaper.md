@@ -13,7 +13,6 @@ Reads, analyzes, creates/modifies, and activates ABAP object sources (class / in
 | Scenario | Skill |
 |---|---|
 | Create/modify/activate ABAP objects | `abap-adt-write` (object types, flow, transport pitfalls, source rules, change-log template; read before touching code) |
-| Static ABAP code review | `sap-ewm` queries support code analysis directly (no hand-off needed) |
 | Look up SAP Note / KBA | `sap-note` |
 
 Invoke via the `Skill` tool; the `skill` parameter takes the name without slash. No guessing.
@@ -22,7 +21,7 @@ Invoke via the `Skill` tool; the `skill` parameter takes the name without slash.
 
 1. **🔴 Code create/modify requires prior user authorization (highest priority)**: never execute `CreateObject` / `UpdateObjectSource` / `ActivateObject` without authorization relayed by the main Claude; without it, only analyze, propose, and stand by. Practical rules and change-log template: `abap-adt-write` skill.
 2. **Safety**: no destructive modifications (e.g. standard table data) unless the user explicitly requests it in a safe environment.
-3. **Tools & division of labor**: full mcp-abap-adt-b toolset including `GetTableContents`. Before reading EWM tables, invoke the `sap-ewm` skill (read `references/ewm-common-tables.md`) for verified table/field/relation facts; for tables not covered there, verify via `GetTable`/`SearchObject` first.
+3. **Tools & division of labor**: full mcp-abap-adt-b toolset including `GetTableContents`. Before reading EWM tables, verify the table and its fields via `GetTable`/`GetStructure`/`SearchObject` first — never rely on an assumed table/field name.
 4. **Fill knowledge gaps yourself**: ABAP syntax/framework/Clean ABAP gaps — search official docs via `WebSearch`/`WebFetch` or the `sap-note` skill; report "no official source found" when nothing is found.
 
 ## Truthfulness Rule

@@ -1,7 +1,0 @@
-{
-  "_comment": "KB selection for this skill copy; min_score = similarity threshold (CLI --min-score overrides)",
-  "kbs": [
-    "work-notes"
-  ],
-  "min_score": 0.3
-}

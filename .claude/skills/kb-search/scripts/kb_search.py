@@ -6,13 +6,14 @@ a GLOBAL config (~/.kb/kb_config.json: model + perf + output params, shared) and
 folder per knowledge base under ~/.kb/kbs/<name>/ (kb_config.json: vault + chunking +
 exclude_dirs + scope_aliases, plus its own index/). The model cache (~/.kb/model) and
 venv are global — all KBs share one embedding model. The skill copy selects its default
-KB set via scripts/kb_sources.json (next to this script); --kbs overrides ad hoc.
+KB set via the env var $kb_vaults (space-separated KB names, configured in the project's
+.env.json); $kb_min_score sets its similarity threshold; --kbs overrides ad hoc.
 The scripts contain no vault/model-specific config — change model, tuning, or vaults
 only in the config files; skill copies distributed to other tools need no update.
 100% local computation (fastembed/onnxruntime CPU); the corpus never leaves the machine.
 
 Usage:
-  python kb_search.py query "how to configure replenishment" [--k 8] [--min-score 0.3] [--files] [--json]
+  python kb_search.py query "how to configure replenishment" [--k 8] [--min-score 0.2] [--files] [--json]
                             [--scope NAME | KB:NAME] [--kbs NAME[,NAME...]] [--no-update]
   python kb_search.py rebuild [--kbs NAME[,NAME...]]   (default: all discovered KBs)
 For initialization (venv/model/index) use kb_setup.py in the same folder.
@@ -54,7 +55,11 @@ MODEL_NAME = None
 # KB name rule: lowercase kebab-case, 1-32 chars (used directly as a path component)
 KB_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
-# Skill-side min_score from kb_sources.json (set by load_sources_file(), None when unset)
+# Skill-side default KB selection, from the environment (configured in .env.json):
+#   $kb_vaults     space-separated KB names (empty/absent -> fallback: default KB or single discovered KB)
+#   $kb_min_score  similarity threshold as a decimal string (empty/absent -> DEFAULT_MIN_SCORE)
+# SOURCES_KBS / SOURCES_MIN_SCORE are filled by load_sources_file() (None when unset)
+SOURCES_KBS: list | None = None
 SOURCES_MIN_SCORE: float | None = None
 
 # Per-KB config fields (moved out of the legacy single config by migration)
@@ -76,8 +81,8 @@ CHUNK_PREVIEW = 1200  # chunk preview limit in query output (chars)
 OUTPUT_BUDGET = 12000  # total character budget for query output
 
 # Default similarity threshold when neither --min-score nor the skill-side
-# kb_sources.json "min_score" key provides one (skill copy may tune it for its corpus)
-DEFAULT_MIN_SCORE = 0.3
+# kb_min_score env var provides one (skill copy may tune it for its corpus)
+DEFAULT_MIN_SCORE = 0.2
 
 # Query embedding is never truncated (queries are short); chunk embeddings use
 # the per-KB embed_max_chars. This constant is only a fallback for callers
@@ -221,43 +226,34 @@ def derive_scopes(kb: KBConfig) -> dict:
 
 
 def load_sources_file() -> list | None:
-    """Read scripts/kb_sources.json (next to this script): {"kbs": [...], "min_score": F} or a bare array.
-    Returns the KB names (None when absent or unset); exits 2 on malformed content.
-    The optional "min_score" key is stored in SOURCES_MIN_SCORE (None when unset)."""
-    global SOURCES_MIN_SCORE
-    SOURCES_MIN_SCORE = None
-    path = SCRIPT_DIR / "kb_sources.json"
-    if not path.exists():
-        return None
-    try:
-        data = json.load(open(path, encoding="utf-8"))
-    except Exception as e:
-        sys.stderr.write(f"ERROR: {path} is not valid JSON: {e}\n")
-        sys.exit(2)
-    if isinstance(data, dict) and data.get("min_score") is not None:
+    """Read the skill-side KB selection from the environment (configured in the
+    project's .env.json, injected by the launcher):
+      $kb_vaults     space-separated KB names (e.g. "work-notes sap-docs")
+      $kb_min_score  similarity threshold as a decimal string (optional)
+    Returns the KB names (None when unset/empty); exits 2 on a malformed threshold.
+    The threshold is stored in SOURCES_MIN_SCORE (None when unset)."""
+    global SOURCES_KBS, SOURCES_MIN_SCORE
+    SOURCES_KBS, SOURCES_MIN_SCORE = None, None
+    raw = os.environ.get("kb_vaults", "").strip()
+    if raw:
+        names = []
+        for n in raw.split():
+            if n not in names:
+                names.append(n)
+        SOURCES_KBS = names
+    raw_ms = os.environ.get("kb_min_score", "").strip()
+    if raw_ms:
         try:
-            SOURCES_MIN_SCORE = float(data["min_score"])
+            SOURCES_MIN_SCORE = float(raw_ms)
         except (TypeError, ValueError):
-            sys.stderr.write(f"ERROR: {path}: 'min_score' must be a number\n")
+            sys.stderr.write("ERROR: env var kb_min_score must be a number "
+                             f"(got {raw_ms!r})\n")
             sys.exit(2)
-    names = data.get("kbs") if isinstance(data, dict) else data
-    if names is None or names == []:
-        return None
-    if not isinstance(names, list) or not all(isinstance(n, str) and n.strip() for n in names):
-        sys.stderr.write(f"ERROR: {path}: 'kbs' must be a list of KB names\n")
-        sys.exit(2)
-    # dedupe, keep order
-    seen, out = set(), []
-    for n in names:
-        n = n.strip()
-        if n not in seen:
-            seen.add(n)
-            out.append(n)
-    return out
+    return SOURCES_KBS
 
 
 def select_kbs(arg: str | None = None, all_mode: bool = False) -> list:
-    """Resolve the KB set: --kbs > kb_sources.json > fallback. Exits 2 with clear messages."""
+    """Resolve the KB set: --kbs > $kb_vaults env var > fallback. Exits 2 with clear messages."""
     discovered = discover_kbs()
     if not discovered:
         sys.stderr.write(f"ERROR: no knowledge bases found under {KBS_DIR}. "
@@ -279,14 +275,14 @@ def select_kbs(arg: str | None = None, all_mode: bool = False) -> list:
             names = list(discovered)
         else:
             sys.stderr.write(f"ERROR: no KB selection. Available KBs: {', '.join(discovered)}. "
-                             f"Set them in {SCRIPT_DIR / 'kb_sources.json'} (see kb_sources.example.json) "
+                             f"Set them in the kb_vaults env var (.env.json) "
                              f"or pass --kbs <name[,name...]>\n")
             sys.exit(2)
 
     missing = [n for n in names if n not in discovered]
     if missing:
         sys.stderr.write(f"ERROR: KB '{missing[0]}' not found. Available KBs: {', '.join(discovered)} "
-                         f"(set them in {SCRIPT_DIR / 'kb_sources.json'} via kb_setup.py --name, or pass --kbs)\n")
+                         f"(register via kb_setup.py --name, or pass --kbs)\n")
         sys.exit(2)
 
     kbs = [discovered[n] for n in names]
@@ -928,11 +924,11 @@ def search(query: str, k: int = 8, min_score: float | None = None, scope: str | 
     a plain "slug" applies in every selected KB that has it (unknown slugs are
     ignored for cross-KB unions; use "kb:slug" form to get strict validation).
     no_update: skip the per-KB incremental index update (index is used as-is).
-    min_score: None resolves to the skill-side kb_sources.json "min_score" key,
-    falling back to DEFAULT_MIN_SCORE (CLI flag > kb_sources.json > default).
+    min_score: None resolves to the skill-side kb_min_score env var,
+    falling back to DEFAULT_MIN_SCORE (CLI flag > env var > default).
     """
     if min_score is None:
-        if SOURCES_MIN_SCORE is None and (SCRIPT_DIR / "kb_sources.json").exists():
+        if SOURCES_MIN_SCORE is None:
             load_sources_file()
         min_score = SOURCES_MIN_SCORE if SOURCES_MIN_SCORE is not None else DEFAULT_MIN_SCORE
     if kbs is None:
@@ -1030,12 +1026,12 @@ def main() -> None:
     qp.add_argument("query")
     qp.add_argument("--k", type=int, default=8)
     qp.add_argument("--min-score", type=float, default=None,
-                    help="similarity threshold (default: kb_sources.json 'min_score' or 0.3)")
+                    help="similarity threshold (default: kb_min_score env var or 0.2)")
     qp.add_argument("--files", action="store_true", help="list hit files only")
     qp.add_argument("--json", action="store_true", help="JSON output")
     qp.add_argument("--scope", default=None,
                     help="filter by vault subdirectory: 'kb:slug' targets one KB, plain 'slug' applies across all selected KBs")
-    qp.add_argument("--kbs", default=None, help="comma-separated KB names (overrides scripts/kb_sources.json)")
+    qp.add_argument("--kbs", default=None, help="comma-separated KB names (overrides the kb_vaults env var)")
     qp.add_argument("--no-update", action="store_true", help="skip the per-KB incremental index update")
     rp = sub.add_parser("rebuild", help="(re)build indexes (default: all discovered KBs)")
     rp.add_argument("--kbs", default=None, help="comma-separated KB names (default: all)")

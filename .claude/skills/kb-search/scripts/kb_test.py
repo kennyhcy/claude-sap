@@ -3,7 +3,7 @@
 
 Single-file Web UI: type a query, it calls kb_search.py's search logic and
 returns hit chunks (score/kb/path/heading chain/metadata/content preview).
-Searches the KB set selected by scripts/kb_sources.json (same as the CLI).
+Searches the KB set selected by the kb_vaults env var (same as the CLI).
 For quickly eyeballing vector index quality; not intended for production use.
 
 Run (using ~/.kb/.venv, created by setup):
@@ -162,7 +162,7 @@ def index():
         kb_names=", ".join(kb.name for kb in KBS),
         n_chunks=sum(s["n_chunks"] for s in status),
         per_kb=per_kb or "(no index loaded yet — run a search)",
-        # red-flag line follows the skill-side threshold (kb_sources.json), same as the CLI
+        # red-flag line follows the skill-side threshold (kb_min_score env var), same as the CLI
         min_score=kb_search.SOURCES_MIN_SCORE if kb_search.SOURCES_MIN_SCORE is not None else kb_search.DEFAULT_MIN_SCORE,
     )
 

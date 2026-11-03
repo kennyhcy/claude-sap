@@ -14,7 +14,7 @@ An agent with full knowledge of the SAP S/4 HANA system. Connected to SAP S/4 HA
 claude-sap/
 ├── .claude/
 │   ├── agents/          # 2 agent definitions (abaper, clerk)
-│   ├── skills/          # 20 skills (each with SKILL.md + optional references/, scripts/)
+│   ├── skills/          # 17 skills (each with SKILL.md + optional references/, scripts/)
 │   ├── workflows/       # 3 workflow orchestration scripts (work-list / work-analyze / tr-check)
 │   └── settings.json    # PreToolUse hook: SAP write-operation tools force "ask" interception
 ├── CLAUDE.md            # Project master instructions (routing, conventions, authorization red lines)
@@ -43,7 +43,7 @@ Routed by role; the main Claude dispatches based on frontmatter `description`:
 
 \---
 
-## Skills (20)
+## Skills (17)
 
 Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*` / `kb-*` / `bosch-*`); ownership and index rules are described in the "Skill-Agent 索引同步规则" section of [`clerk.md`](.claude/agents/clerk.md). Multi-skill orchestration lives in `.claude/workflows/`:
 
@@ -55,14 +55,11 @@ Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*
 |BR/defect work|`br-analyze` / `defect-analyze`|Section paradigm & write rules for BR / Defect analysis results|
 |Integration|`br-jira-query`|Intranet Jira issue read, JQL search, comment append|
 |Integration|`defect-alm-query`|Bosch ALM 24 defect read/write (curl + session cookie)|
-|Integration|`docupedia-download`|Download Docupedia pages and save them as KB md files|
-|SAP knowledge/query|`sap-ewm`|EWM knowledge & business data query master index (knowledge questions via kb-search first; details in references/)|
-|SAP knowledge/query|`sap-basic-data-query`|SAP cross-module general knowledge (IDoc/OData/BAPI/CDS View/SPRO etc.)|
-|SAP knowledge/query|`sap-error-explain`|Explain SAP/EWM error messages to key users|
-|SAP knowledge/query|`sap-abc-reclassification`|Reclassify material ABC indicators by warehouse-task frequency|
+|Integration|`docupedia-download`|Download Docupedia pages and save them as KB md files (embedded images extracted to `_attachments/` as wiki-embeds)|
 |SAP knowledge/query|`sap-note` / `sap-note-search`|SAP Note / KBA full-text read (get_sapnote.ps1) and keyword search|
 |SAP knowledge/query|`abap-adt-write`|mcp-abap-adt write tool practice (Create/Update/Activate)|
 |Knowledge base|`kb-search`|Local vector semantic search & KB Q&A over the local knowledge base (KB data folder defaults to `~/.kb`)|
+|Knowledge base|`note-down`|Summarize conversation-verified, user-confirmed SAP knowledge into an md note under `$note_folder` (classify → find-before-create → draft → confirm → write)|
 |Bosch generic|`bosch-adaptive-slides`|Markdown to Bosch-branded HTML/PPTX/PDF slides|
 |Bosch generic|`bosch-skillhub`|Bosch SkillHub skill find/download/upload|
 |Meta skill|`skill-writer`|Conventions & sync checklist for writing/rewriting skills|
@@ -81,7 +78,7 @@ Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*
 
 1. **🔴 Code create/modify requires prior user authorization**: any `CreateObject` / `UpdateObjectSource` / `ActivateObject` on the SAP system must be approved by the user first. The PreToolUse hook in `.claude/settings.json` forces `ask` for these three tools.
 2. **No guessing technical objects**: prompts describe business goals, never unverified table/field/class/FM names; verify via MCP first when a concrete object must be referenced.
-3. **Read the full SKILL.md before invoking a skill**: never infer its rules from the injected description alone. For EWM knowledge & data queries, `sap-ewm` is the unified entry point.
+3. **Read the full SKILL.md before invoking a skill**: never infer its rules from the injected description alone. EWM knowledge questions go through `kb-search` first; real-time business data queries go straight to MCP and verify objects before use.
 4. **Layering**: a skill performs one basic operation (no skill-to-skill calls); a workflow only orchestrates steps; multi-skill operations are implemented as workflows.
 
 See [`CLAUDE.md`](CLAUDE.md) for details.
@@ -92,7 +89,7 @@ See [`CLAUDE.md`](CLAUDE.md) for details.
 
 1. Install Claude Code (CLI / Desktop / IDE extension, any one).
 2. Copy `.mcp.example.json` to `.mcp.json` and change the `args` path to the absolute path of your local mcp-abap-adt `dist/index.js`.
-3. Copy `.env.example.json` to `.env.json` and fill in your credentials (Jira/ALM tokens, knowledge-base folders `$BR_FOLDER`/`$DEFECT_FOLDER`/`$DOCUPEDIA_FOLDER`, proxy). The kb-search skill needs no env var — its data folder defaults to `~/.kb`.
+3. Copy `.env.example.json` to `.env.json` and fill in your credentials (Jira/ALM tokens, knowledge-base folders `$BR_FOLDER`/`$DEFECT_FOLDER`/`$DOCUPEDIA_FOLDER`, proxy, and the kb-search vars `kb_vaults`/`kb_min_score`). The kb-search data folder itself defaults to `~/.kb` with no env var.
 4. Make sure you are logged on to SAP S/4 HANA (mcp-abap-adt connection config in `.systems.json`).
 5. Run `px_claude_sap.bat` (or start Claude Code in the project directory) so the env vars are injected.
 6. Ask questions in the conversation; the main Claude routes automatically to the proper agent or workflow.

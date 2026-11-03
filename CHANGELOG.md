@@ -1,5 +1,34 @@
 # Changelog
 
+## [v1.6.1] - 2026-11-03
+
+### Skills
+- Removed `sap-ewm`, `sap-basic-data-query`, `sap-error-explain`, `sap-abc-reclassification` skills: their knowledge was converted into 8 notes in the EWM Knowledge Base vault (`$note_folder`: EWM Tables ×2, Internal Process ×2, QM Process, Cross Topics, Master Data, Others) and is now served via `kb-search`; real-time business data queries go straight to MCP with object verification (no preset table list anymore).
+- Dangling references cleaned: `CLAUDE.md` (Conventions skills bullet), `README.md` (4 skills-table rows, counts corrected to 17, Convention #3), `.claude/agents/abaper.md` (skill-index row + rule 3 now requires `GetTable`/`GetStructure`/`SearchObject` verification before reading EWM tables), `abap-adt-write/SKILL.md` (multi-system `system` parameter explanation inlined instead of pointing at `sap-basic-data-query`).
+
+## [v1.6.0] - 2026-11-03
+
+### Skills
+- New `note-down` skill: records verified, user-confirmed knowledge conclusions from the working conversation into an md note under `$note_folder` (EWM Knowledge Base vault subfolder). Flow: verify `$note_folder` → list the real folder structure → classify into one existing subfolder (no fit → `Others`; never create new subfolders) → find-before-create with an append-vs-new AskUserQuestion on topic match → draft shown to the user, written only after confirmation. Hard content rule: only conversation-verified AND user-confirmed conclusions; never fabricate technical objects or behavior; uncertain/doubtful points are omitted entirely (better to skip than to guess). Language follows the working conversation, technical object names verbatim.
+- `CLAUDE.md`: new "Knowledge capture" rule — after answering an SAP-related question (any SAP topic), proactively suggest recording the conclusions via `note-down` into `$note_folder`; invocation only on user confirmation.
+
+### Env vars (⚠️ update local `.env.json` accordingly)
+- `note_folder` (new) — target directory for knowledge notes (currently the vault subfolder `5.EWM Knowledge Base`); see `.env.example.json`
+
+## [v1.5.2] - 2026-11-03
+
+### Skills
+- `kb-search`: skill-side KB selection switched from `scripts/kb_sources.json` to env vars — `kb_vaults` (KB names; JSON array in `.env.json`, space-separated after launcher injection) and `kb_min_score` (similarity threshold; new default `0.2`, was `0.3`). The two config files (`kb_sources.json`, `kb_sources.example.json`) are deleted; resolution order is unchanged (`--kbs` / `--min-score` CLI flags > env vars > built-in defaults), and the no-selection fallback (default KB, else the single discovered KB) still applies. Rationale: one central `.env.json` per project instead of a per-skill-copy config file.
+
+### Env vars (⚠️ update local `.env.json` accordingly)
+- `kb_vaults` (new, JSON array of KB names, e.g. `["work-notes"]`) and `kb_min_score` (new, number, default `0.2`); `scripts/kb_sources.json` / `kb_sources.example.json` removed — see `.env.example.json`
+
+## [v1.5.1] - 2026-11-03
+
+### Skills
+- `docupedia-download`: **ask-first rule for images** — image download is slow (attachment lookups + one request per image, all rate-limit spaced; an 11-image page took ~40 min in the 2026-11-03 field test), so the skill MUST ask the user with AskUserQuestion before every invocation whether to download images; text-only is the default. `batch_grab.py grab` gained `--no-images` (leaves `[Picture Download Fail]` markers at `ac:image` positions; verified offline). Placeholder unified to `[Picture Download Fail]` for every failure mode (attachment not found / download error / non-image response), all counted in the run's failure total. A later confirmed re-grab fills the images in (filenames stable per pageId).
+- `docupedia-download`: image handling — `<ac:image>` blocks (page attachments via `ri:attachment`, external images via `ri:url`) were silently deleted by tag stripping, losing every image. Both `scripts/batch_grab.py` (new `ImageSaver` class, `clean_body(body, saver)`) and the SKILL.md single-page python now resolve each image (attachments via `GET /rest/api/content/<pageId>/child/attachment?filename=` → `_links.download` prefixed with `_links.base`; `ri:url` used directly with the same base prefix for relative paths), download with the Bearer `$JIRA_TOKEN` header to the vault's **global** `_attachments/` (parent of `$DOCUPEDIA_FOLDER`, matching `defect-download`/`br-download`), name them `Docupedia<pageId>-<n>.<ext>` (Content-Type ext, fallback `.png`; dedupe by URL), and embed in place as Obsidian wiki-embeds `![[Docupedia<pageId>-1.png]]`. UP-TO-DATE pages skip all image work; filenames are stable per pageId so version re-grabs overwrite in place. Image and attachment-API requests sleep `DOCUPEDIA_DELAY` (they count against the Confluence rate limit). Rate-limit backoff hardened after field test (2026-11-03): the 429 penalty window is ~2 min (even 20 s-spaced single requests keep failing), so `api_json` backoff raised 10/30/60 → 30/90/180 s and the image fetch retries 429s with the same backoff instead of failing on first hit.
+
 ## [v1.5.0] - 2026-11-02
 
 ### Skills
