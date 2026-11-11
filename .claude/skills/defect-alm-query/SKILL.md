@@ -7,7 +7,7 @@ description: Query and update defects in Bosch ALM (OpenText ALM 24) via curl wi
 
 ## Env Vars
 
-All required; if any is missing, stop and ask the user:
+All required (read from environment variables); if any is missing, stop and ask the user:
 
 | Var | Meaning |
 |---|---|

@@ -237,7 +237,7 @@ def main() -> None:
     print(f'  "{py}" -X utf8 "{SCRIPT_DIR / "kb_test.py"}"   (open http://127.0.0.1:5000 in a browser to test the index)')
     sources = os.environ.get("kb_vaults", "").strip()
     if args.name not in sources.split():
-        print(f'[setup] hint: add "{args.name}" to the kb_vaults env var (.env.json) to make this skill copy search it by default')
+        print(f'[setup] hint: add "{args.name}" to the kb_vaults env var to make this skill copy search it by default')
 
 
 if __name__ == "__main__":

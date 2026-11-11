@@ -9,7 +9,7 @@ Summarize knowledge conclusions explored and verified in the current conversatio
 
 ## Env Vars
 
-- `$note_folder` — target directory (configured in `.env.json`, e.g. the vault's `5.EWM Knowledge Base` subfolder). Verify it is set and exists via Bash before anything else; missing → stop and ask the user. Never create a project-internal fallback directory and never guess the path.
+- `$note_folder` — target directory (environment variable, e.g. the vault's `5.EWM Knowledge Base` subfolder). Verify it is set and exists via Bash before anything else; missing → stop and ask the user. Never create a project-internal fallback directory and never guess the path.
 
 ## Content Rules (mandatory — the hard requirement)
 
@@ -35,4 +35,4 @@ The note is written in the language of the working conversation; technical objec
 
 ## Sync Checklist (for the skill-writer flow, already applied at creation)
 
-- CHANGELOG entry under the creation version; `note_folder` placeholder in `.env.example.json`; README skills-table row.
+- CHANGELOG entry under the creation version; README skills-table row.

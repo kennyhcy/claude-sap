@@ -28,7 +28,7 @@ Create or modify a skill under `.claude/skills/<name>/`, then run the sync check
 Run every item after creating or modifying a skill; report which were done and which need manual action:
 
 1. `CHANGELOG.md` (in English): add a `### Skills` entry under a `## [vX.Y.Z] - <ISO date>` section. Bump the minor version for a new skill, patch version for edits.
-2. New env vars: add placeholder keys to `.env.example.json` and tell the user to update local `.env.json`. When existing vars are renamed, warn in the CHANGELOG section heading.
+2. New env vars: tell the user to configure them as environment variables (this project injects them via the `env` block of `.claude/settings.json`, gitignored; template `.claude/settings.example.json`), and add them to the README "Environment Variables" table. When existing vars are renamed, warn in the CHANGELOG section heading.
 3. New config JSON file: add the file itself to `.gitignore` and commit a sample following the `<name>.example.json` convention.
 4. New output directory: add it to `.gitignore`.
 5. Cross-references: when renaming, Grep the old name project-wide and update all hits. Update the `README.md` (in English) skills table and counts. Add or update the owning agent's `## Skill 索引` row per clerk.md rules; universal skills need rows in every module-consultant agent.

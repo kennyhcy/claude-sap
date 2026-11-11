@@ -6,8 +6,8 @@ a GLOBAL config (~/.kb/kb_config.json: model + perf + output params, shared) and
 folder per knowledge base under ~/.kb/kbs/<name>/ (kb_config.json: vault + chunking +
 exclude_dirs + scope_aliases, plus its own index/). The model cache (~/.kb/model) and
 venv are global — all KBs share one embedding model. The skill copy selects its default
-KB set via the env var $kb_vaults (space-separated KB names, configured in the project's
-.env.json); $kb_min_score sets its similarity threshold; --kbs overrides ad hoc.
+KB set via the env var $kb_vaults (space-separated KB names);
+$kb_min_score sets its similarity threshold; --kbs overrides ad hoc.
 The scripts contain no vault/model-specific config — change model, tuning, or vaults
 only in the config files; skill copies distributed to other tools need no update.
 100% local computation (fastembed/onnxruntime CPU); the corpus never leaves the machine.
@@ -55,7 +55,7 @@ MODEL_NAME = None
 # KB name rule: lowercase kebab-case, 1-32 chars (used directly as a path component)
 KB_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
-# Skill-side default KB selection, from the environment (configured in .env.json):
+# Skill-side default KB selection, from the environment:
 #   $kb_vaults     space-separated KB names (empty/absent -> fallback: default KB or single discovered KB)
 #   $kb_min_score  similarity threshold as a decimal string (empty/absent -> DEFAULT_MIN_SCORE)
 # SOURCES_KBS / SOURCES_MIN_SCORE are filled by load_sources_file() (None when unset)
@@ -226,8 +226,7 @@ def derive_scopes(kb: KBConfig) -> dict:
 
 
 def load_sources_file() -> list | None:
-    """Read the skill-side KB selection from the environment (configured in the
-    project's .env.json, injected by the launcher):
+    """Read the skill-side KB selection from the environment:
       $kb_vaults     space-separated KB names (e.g. "work-notes sap-docs")
       $kb_min_score  similarity threshold as a decimal string (optional)
     Returns the KB names (None when unset/empty); exits 2 on a malformed threshold.
@@ -275,7 +274,7 @@ def select_kbs(arg: str | None = None, all_mode: bool = False) -> list:
             names = list(discovered)
         else:
             sys.stderr.write(f"ERROR: no KB selection. Available KBs: {', '.join(discovered)}. "
-                             f"Set them in the kb_vaults env var (.env.json) "
+                             f"Set them in the kb_vaults env var "
                              f"or pass --kbs <name[,name...]>\n")
             sys.exit(2)
 

@@ -43,8 +43,7 @@ path component).
   Rerunning with the same `--name` updates that KB's vault only when `--vault` is given;
   re-pointing an existing KB name to a different vault is refused (register a new name instead).
 - **Select KBs per skill copy**: the env vars `kb_vaults` (space-separated KB names,
-  e.g. `work-notes sap-docs`; configured as a JSON array in the project's `.env.json`,
-  injected by the launcher) and `kb_min_score` (similarity threshold, optional). Each AI
+  e.g. `work-notes sap-docs`) and `kb_min_score` (similarity threshold, optional). Each AI
   tool's skill copy picks its own default set: shared KBs plus/minus exclusive ones. The
   CLI reads them automatically. `kb_min_score` sets this skill copy's similarity threshold
   for query hits (resolution order: CLI `--min-score` > env var > built-in default `0.2`).
@@ -108,7 +107,7 @@ overwritten.)
 **The scripts themselves contain no vault/model-specific config.** Global concerns
 (model, perf, output params) live in `~/.kb/kb_config.json`; everything per-KB (vault,
 chunking, excludes, aliases) lives in `~/.kb/kbs/<name>/kb_config.json`; the skill-side
-selection lives in the `kb_vaults` / `kb_min_score` env vars (project `.env.json`).
+selection lives in the `kb_vaults` / `kb_min_score` env vars.
 
 **Global config (`~/.kb/kb_config.json`)**:
 
@@ -154,8 +153,8 @@ are normal.
 ## AI-tool integration
 
 **Claude Code (this skill)**: install this skill; set the `kb_vaults` env var (and
-optionally `kb_min_score`) in the project's `.env.json` with the KB names this tool
-should search. Nothing else to configure — scripts resolve `~/.kb`
+optionally `kb_min_score`) with the KB names this
+tool should search. Nothing else to configure — scripts resolve `~/.kb`
 themselves. If the KB data folder is missing or incomplete, the skill's initialization
 flow runs `kb_setup.py` for you.
 
@@ -213,7 +212,7 @@ python "<skill dir>/scripts/kb_test.py" [--port 5000]   # auto-restarts with ~/.
   `kb_setup.py --name`, or fix the `kb_vaults` env var / pass `--kbs`.
 - **`KB '<name>' has no index`**: run `kb_search.py rebuild --kbs <name>`.
 - **Relevant hits missing / scores broadly low** (casual short-note corpora score lower
-  overall): lower `kb_min_score` in `.env.json` (e.g. 0.15), or re-query with
+  overall): lower the `kb_min_score` env var (e.g. 0.15), or re-query with
   `--min-score 0` and judge hits by content relevance.
 - Console prints garbled Chinese: always use `-X utf8` (and `PYTHONIOENCODING=utf-8`).
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## [v1.6.3] - 2026-11-11
+
+### Env vars (⚠️ from now on, configure env vars via the settings.json env block — see README "Environment Variables")
+- **Env var injection switched to `.claude/settings.json` `env` block**: the previous v1.6.2 mechanism ("Windows user-level environment variables only") left the skills unconfigured and is replaced. All env vars (Jira/ALM credentials, vault folders, `kb_vaults`/`kb_min_score`, SkillHub, proxy) live in the settings.json `env` block and are injected into every session at startup.
+  - `.claude/settings.json` now holds credentials and local paths → added to `.gitignore` and untracked from the repo.
+  - New `.claude/settings.example.json` template committed (placeholder values + the unchanged PreToolUse hook).
+  - README: new "Environment Variables" section with the full variable table (21 vars + the MCP-side `SAP_*` exception); Quick Start step 3 and the directory-tree note updated. **Future env vars go here — the table in the README is the reference list.**
+- Skills updated to match: removed "user-level environment variables / `setx`" wording from `br-jira-query`, `defect-alm-query`, `defect-download`, `br-download`, `note-down`, `docupedia-download` (+ `batch_grab.py` docstring), `kb-search` (SKILL.md + README + `kb_search.py` / `kb_setup.py` messages); skills now just say "read from environment variables" — the injection location is the config layer's concern, not the skill's. `skill-writer` env-var checklist item rewritten accordingly. `abap-adt-write` gained a clarification that `SAP_*` vars belong to the MCP server's own `.env`, not the Claude env block.
+
+## [v1.6.2] - 2026-11-11
+
+### Env / launcher
+- **`.env.json` mechanism removed**: env vars are now configured exclusively as user-level environment variables (Windows user env vars / `setx`) — nothing is injected by a config file or the launcher anymore.
+  - Deleted `.env.json` and the `.env.example.json` template; `.gitignore` entry removed.
+  - `px_claude_sap.bat` / `px_cmd_here.bat` rewritten: no more PowerShell JSON injection block, they just launch `claude` / `cmd` directly.
+  - References updated in `README.md` (directory tree, note, Quick Start steps 3 & 5), `skill-writer` (env-var checklist item), `note-down`, `docupedia-download` (SKILL.md + `batch_grab.py` docstring), `br-download`, `kb-search` (SKILL.md, README, `kb_search.py`, `kb_setup.py` hints).
+  - `workfolder/run_grab_test.py` (one-off runner reading `.env.json`) deleted.
+
 ## [v1.6.1] - 2026-11-03
 
 ### Skills

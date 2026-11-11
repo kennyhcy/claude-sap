@@ -20,7 +20,7 @@ Before EVERY invocation (single page or batch), **ask the user with AskUserQuest
 Check before any call; stop and ask the user if unset:
 
 - `$JIRA_TOKEN` (Bearer) — valid on `inside-docupedia.bosch.com` Confluence REST API (same intranet SSO/PAT system, verified). Never decode, never Basic auth.
-- `$DOCUPEDIA_FOLDER` — output directory (configured in `.env.json`, currently the knowledge-base subdirectory `6.EWM Trade Docupedia`). Never create a project-internal docupedia/ directory; verify the directory exists before writing.
+- `$DOCUPEDIA_FOLDER` — output directory (environment variable, currently the knowledge-base subdirectory `6.EWM Trade Docupedia`). Never create a project-internal docupedia/ directory; verify the directory exists before writing.
 
 ## Forbidden
 

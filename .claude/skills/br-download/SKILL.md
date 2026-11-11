@@ -40,7 +40,7 @@ A BR folder on SharePoint usually holds **more than one document** — the WB (W
 - `SP_BR_SITE`: SharePoint site base URL (e.g. `https://bosch.sharepoint.com/sites/20032140`).
 - `SP_BR_FOLDERS`: JSON array of top-level BR folder names under `Shared Documents/`, ordered by search priority (e.g. `["01_OPEN_BRs","05_DONE_BRs","10_CANCELLED_BRs"]`). A BR is looked up in these folders in order; the first folder containing `BXBRSWMS-<number>/` wins.
 
-If either var is missing or empty, stop and ask the user to configure them in `.env.json`.
+If either var is missing or empty, stop and ask the user to configure the environment variables.
 
 ## Steps
 

@@ -8,7 +8,7 @@
 
 环境变量:
   JIRA_TOKEN          必填，Bearer PAT（Jira 的 PAT 对 Docupedia 同域有效）
-  DOCUPEDIA_FOLDER    必填，md 落盘目录（.env.json 配置）
+  DOCUPEDIA_FOLDER    必填，md 落盘目录（环境变量）
   DOCUPEDIA_DELAY     请求间隔秒数，默认 4（限流时调大）
   TMP                 JSON 缓存目录（默认系统 temp），按 pageId 缓存可断点续传
 
