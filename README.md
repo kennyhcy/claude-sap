@@ -50,7 +50,7 @@ Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*
 |-|-|-|
 |BR/defect work|`br-note` / `defect-note`|Create & find BR / Defect notes under `$BR_FOLDER` / `$DEFECT_FOLDER`|
 |BR/defect work|`br-download`|Full pipeline: download all docs (WB/FD/…) of a BR from SharePoint, convert to md, merge only the WB into the note, save the rest as standalone mds|
-|BR/defect work|`defect-download`|Full pipeline: fetch a defect from ALM 24 (description + comments), create the note folder + md under `$DEFECT_FOLDER`, download all images to `_attachments/` as wiki-embeds|
+|BR/defect work|`defect-download`|Full pipeline: fetch a defect from ALM 24 (description + comments), create the note folder + md under `$DEFECT_FOLDER`, download all images into the defect's own folder as wiki-embeds|
 |BR/defect work|`br-analyze` / `defect-analyze`|Section paradigm & write rules for BR / Defect analysis results|
 |Integration|`br-jira-query`|Intranet Jira issue read, JQL search, comment append|
 |Integration|`defect-alm-query`|Bosch ALM 24 defect read/write (curl + session cookie)|
@@ -58,7 +58,7 @@ Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*
 |SAP knowledge/query|`sap-note` / `sap-note-search`|SAP Note / KBA full-text read (get_sapnote.ps1) and keyword search|
 |SAP knowledge/query|`abap-adt-write`|mcp-abap-adt write tool practice (Create/Update/Activate)|
 |Knowledge base|`kb-search`|Local vector semantic search & KB Q&A over the local knowledge base (KB data folder defaults to `~/.kb`)|
-|Knowledge base|`note-down`|Summarize conversation-verified, user-confirmed SAP knowledge into an md note under `$note_folder` (classify → find-before-create → draft → confirm → write)|
+|Knowledge base|`note-down`|Summarize conversation-verified, user-confirmed SAP knowledge into an md note under `$note_folder` (classify → find-before-create → write; writes directly once the user agreed to record)|
 |Bosch generic|`bosch-adaptive-slides`|Markdown to Bosch-branded HTML/PPTX/PDF slides|
 |Bosch generic|`bosch-skillhub`|Bosch SkillHub skill find/download/upload|
 |Meta skill|`skill-writer`|Conventions & sync checklist for writing/rewriting skills|
@@ -117,7 +117,7 @@ All env vars are configured in the `env` block of `.claude/settings.json` (gitig
 | `BR_FOLDER` | BR note vault folder | `br-note`, `br-download`, workflows | `C:\path\to\vault\1.BXBRSWMS` |
 | `DEFECT_FOLDER` | Defect note vault folder | `defect-note`, `defect-download`, workflows | `C:\path\to\vault\2.Defects` |
 | `DOCUPEDIA_FOLDER` | Docupedia md output folder | `docupedia-download` | `C:\path\to\vault\6.EWM Trade Docupedia` |
-| `note_folder` | EWM knowledge note output folder | `note-down` | `C:\path\to\vault\5.EWM Knowledge Base` |
+| `note_folder` | EWM knowledge note output folder (one topic = one folder, note + images co-located) | `note-down` | `C:\path\to\vault\SAP Knowledge\SAP EWM Knowledge` |
 | `SP_BR_SITE` | SharePoint BR Management site base URL | `br-download` | `https://bosch.sharepoint.com/sites/20032140` |
 | `SP_BR_FOLDERS` | Top-level BR folder names by search priority | `br-download` | `["01_OPEN_BRs","05_DONE_BRs","10_CANCELLED_BRs"]` |
 | `kb_vaults` | KB names this skill copy searches by default | `kb-search` | `["work-notes"]` |

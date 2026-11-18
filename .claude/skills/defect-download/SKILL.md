@@ -1,6 +1,6 @@
 ---
 name: defect-download
-description: Full pipeline for "download defect xxxx / sync defect xxxx" — fetch the defect from Bosch ALM 24 (description + all dev-comments), create the note folder `Defect <id> <title>/` under $DEFECT_FOLDER with a same-named md inside, and download every image referenced in the HTML to the vault's global `_attachments/` folder, embedding them as Obsidian wiki-embeds. Use when the user asks to download a defect or needs the original description/comment content with images.
+description: Full pipeline for "download defect xxxx / sync defect xxxx" — fetch the defect from Bosch ALM 24 (description + all dev-comments), create the note folder `Defect <id> <title>/` under $DEFECT_FOLDER with a same-named md inside, and download every image referenced in the HTML into the defect's own note folder (one defect = one folder, note + images co-located; the global `_attachments/` folder is deprecated), embedding them as Obsidian wiki-embeds. Use when the user asks to download a defect or needs the original description/comment content with images.
 ---
 
 # Defect Download & Note Creation
@@ -13,7 +13,7 @@ Fetch a defect from ALM 24 with full HTML content, create the vault note folder 
 
 ## Env Vars
 
-`ALM_BASE_URL`, `ALM_CLIENT_ID`, `ALM_CLIENT_SECRET`, `ALM_DOMAIN`, `ALM_PROJECT`, `DEFECT_FOLDER` (vault defect folder), plus the global attachments dir `<vault root>/_attachments` (vault root = parent of `DEFECT_FOLDER`; e.g. `.../Work Notes/_attachments/`). Create `_attachments/` if missing.
+`ALM_BASE_URL`, `ALM_CLIENT_ID`, `ALM_CLIENT_SECRET`, `ALM_DOMAIN`, `ALM_PROJECT`, `DEFECT_FOLDER` (vault defect folder). **Images live in the defect's own note folder** (one defect = one folder, note + images co-located per the vault convention) — the old global `<vault root>/_attachments/` folder is deprecated and must NOT be used.
 
 If any var is missing or empty, stop and ask the user — never guess a path or URL.
 
@@ -69,7 +69,7 @@ Priority: <priority>
 Target sprint:
 ```
 ```log
-<YYYY-MM-DD HH:mm> : Defect downloaded from ALM (description <n1> chars, comments <n2>, images <n3>).
+<YYYY-MM-DD HH:mm> : Defect downloaded from ALM by <user>.
 ```
 ---
 # Issue
@@ -84,21 +84,19 @@ Target sprint:
 
 - First line = creation timestamp (Bash `date +"%F %R"`); metadata in a triple-backtick block, `defect_id` double-quoted.
 - HTML → text: strip tags, restore entities, keep line structure (`<br>`/`<p>` → newlines); never translate.
-- Each comment: split `dev-comments` HTML on the fixed pattern `<b>Name <ID>, date:</b>`; render as `Name <ID>, date — body`.
+- Each comment: split `dev-comments` HTML on the comment-header pattern; OTALM 24 uses `<strong>Name, date:</strong>` (older exports use `<b>Name <ID>, date:</b>`) — support both; render as `Name, date — body`.
 
 ### 3. Download images and embed
 
 1. Collect every `<img src="...">` from **both** `description` and `dev-comments` HTML.
-2. For each src, in order:
-   - `data:` URI → decode base64 payload directly to a file.
-   - Relative URL → resolve against `ALM_BASE_URL`; absolute intranet URL → use as-is. Download with `curl -sS -b /tmp/alm_cookies.txt -o <out> -w "%{http_code} %{content_type}"` (the session cookie authorizes attachment access).
-3. Naming: `Defect<id>-<n>.<ext>` (e.g. `Defect7146-1.png`), `n` in document order across description then comments; dedupe identical src URLs (one file, embed twice). Ext from content-type (`image/png`→`.png`, `image/jpeg`→`.jpg`, `image/gif`→`.gif`, else from the URL path); non-image response (HTML/JSON error) → keep a `[image not downloadable: <url>]` placeholder, log it, and continue.
-4. Save to the global `<vault>/_attachments/`; in the md replace the original `<img>` position with an Obsidian wiki-embed `![[Defect<id>-1.png]]` (works inside table cells too).
-5. Never embed images as external URLs — ALM content requires the session; the vault copy is the only durable reference.
+2. Image srcs are `file://[IMAGE_BASE_PATH_PLACEHOLDER]<RichContentImage_...>` placeholders, not real URLs — the binaries are ALM **attachments**. For each image name: download from `$ALM_BASE_URL/rest/domains/$ALM_DOMAIN/projects/$ALM_PROJECT/defects/<id>/attachments/<image-name>` with `curl -sS -g -b /tmp/alm_cookies.txt` and **no `Accept: application/octet-stream` header** (with that header the server answers 500; without it, 200 image binary). Downloading by attachment **id** also fails (500) — always use the file name.
+3. Naming: `Defect<id>-<RichContentImage-name>` + `.png` (e.g. `Defect7207-RichContentImage_684741291_1.PNG.png`); dedupe identical srcs (one file, embed twice).
+4. **Save into the defect's own note folder** (same directory as the md). In the md replace each `<img>` position with an Obsidian wiki-embed `![[Defect<id>-RichContentImage_xxx.png]]` (works inside table cells too).
+5. Never embed images as external URLs — ALM content requires the session; the vault copy is the only durable reference. Non-image response → keep a `[image not downloadable: <name>]` placeholder, log it, and continue.
 
-### 4. Log and report
+### 4. Log semantics
 
-Append one log line per image saved (`<now> : Saved image <n>/<total> -> _attachments/Defect<id>-<n>.<ext>`) and a completion line to the log block. Return a summary: note path, image count, any placeholders left, and the workfolder-side artifacts if any were staged.
+The `log` block records the **defect's handling history** — when it was downloaded, who analyzed it, when/who fixed it — NOT the mechanical steps of note creation. Do not log image downloads, embedding counts, or other tooling details. On creation write a single `<now> : Defect downloaded from ALM by <user>.` line; later milestones (analysis, fix, assignment) get their own lines as they happen. Return a summary: note path, image count, any placeholders left.
 
 ## Edge Cases
 

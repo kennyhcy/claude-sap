@@ -1,5 +1,4 @@
 {
-
   "env": {
     "HTTPS_PROXY": "http://127.0.0.1:3128",
     "HTTP_PROXY": "http://127.0.0.1:3128",
@@ -18,19 +17,16 @@
     "BR_FOLDER": "C:\\path\\to\\vault\\1.BXBRSWMS",
     "DEFECT_FOLDER": "C:\\path\\to\\vault\\2.Defects",
     "DOCUPEDIA_FOLDER": "C:\\path\\to\\vault\\6.EWM Trade Docupedia",
-    "note_folder": "C:\\path\\to\\vault\\5.EWM Knowledge Base",
+    "note_folder": "C:\\path\\to\\vault\\SAP Knowledge\\SAP EWM Knowledge",
     "SP_BR_SITE": "https://bosch.sharepoint.com/sites/20032140",
     "SP_BR_FOLDERS": [
       "01_OPEN_BRs",
       "05_DONE_BRs",
       "10_CANCELLED_BRs"
     ],
-    "kb_vaults": [
-      "work-notes"
-    ],
-    "kb_min_score": 0.2
+    "kb_vaults": "work-notes",
+    "kb_min_score": "0.2"
   },
-
   "hooks": {
     "PreToolUse": [
       {

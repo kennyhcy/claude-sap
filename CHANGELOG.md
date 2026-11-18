@@ -1,5 +1,20 @@
 # Changelog
 
+## [v1.6.6] - 2026-11-18
+
+### Skills
+- **defect-download**: images stored per-defect folder (`_attachments/` deprecated); ALM attachment download + comment parsing rules documented; log block now records defect history only, not tooling steps.
+- **note-down**: writes directly once the user agreed to record; no draft re-confirmation.
+- **skill-writer**: CHANGELOG entries must be terse (≤1 phrase ≤20 words per change, ≤5 phrases total); README sync made a mandatory step.
+
+## [v1.6.4] - 2026-11-13
+
+### Skills
+- **note-down**: note layout changed to **one topic = one folder** — the md note and its image attachments live in the same topic subfolder of `$note_folder`; images are embedded as relative markdown links `![](filename.png)` (spaces/parens URL-encoded) instead of `![[...]]` wiki-embeds; the vault-global `_attachments/` folder is no longer used. Matches the migrated SAP EWM Knowledge vault convention (per-folder attachments, relative links).
+
+### Env vars
+- **`note_folder` retargeted**: now points to the new `Vaults\SAP EWM Knowledge` vault (was `Vaults\Work Notes\5.EWM Knowledge Base`); configure the new path in the settings.json `env` block — see README "Environment Variables".
+
 ## [v1.6.3] - 2026-11-11
 
 ### Env vars (⚠️ from now on, configure env vars via the settings.json env block — see README "Environment Variables")
