@@ -180,7 +180,7 @@ A same-name/same-number file or folder exists → inform and stop; never overwri
 
 ### Sync Incremental Update Rules
 
-When a caller (workflow or main session) compares a defect's latest data (with all dev-comments) against this note, apply the following — defined here, the caller only passes the data in:
+When a caller (main session) compares a defect's latest data (with all dev-comments) against this note, apply the following — defined here, the caller only passes the data in:
 
 1. **Read old**: Read the full note (log block + Issue/Analysis/Root cause/Solution); missing note = new entry.
 2. **Match**: compare recorded replies against incoming comments by author + date; normalize ALM date formats to YYYY-MM-DD when comparing; when in doubt, treat as new and note it in the log.

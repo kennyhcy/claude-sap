@@ -197,7 +197,7 @@ Rules: first line is the creation timestamp; the metadata and log blocks use tri
 
 ### Sync Incremental Update Rules
 
-When a caller (workflow or main session) compares a BR's latest data (with all comments) against this note, apply the following — defined here, the caller only passes the data in:
+When a caller (main session) compares a BR's latest data (with all comments) against this note, apply the following — defined here, the caller only passes the data in:
 
 1. **Read old**: Read the full note (log block + body sections); missing note = new entry.
 2. **Match**: compare recorded replies against incoming comments by author + date; unmatched ones are new. Compare raw date strings; when in doubt, treat as new and note it in the log.

@@ -75,8 +75,6 @@ All env vars are configured in the `env` block of `.claude/settings.json` (gitig
 | Variable | Purpose | Used by | Example |
 |-|-|-|-|
 | `HTTPS_PROXY` / `HTTP_PROXY` | Local proxy for web access | global (settings.json `env`) | `http://127.0.0.1:3128` |
-| `SKILLHUB_API_KEY` | SkillHub PAT (Profile & Settings) | (skill removed; reserved) | `sh_xxx` |
-| `SKILLHUB_BASE_URL` | SkillHub API base URL | (skill removed; reserved) | `https://bosch-ai-agency.cfapps.eu10.hana.ondemand.com/api/v1` |
 | `JIRA_BASE_URL` | Jira API base URL incl. `/rest/api/2` | (reserved for future jira skills) | `https://rb-tracker.bosch.com/tracker-req-mgmt/rest/api/2` |
 | `JIRA_PROJECT` | Jira project key (scope limit) | (reserved for future jira skills) | `BXBRSWMS` |
 | `JIRA_USERNAME` | Current user's Jira account (authorship match) | (reserved for future jira skills) | `UKH1SGH` |

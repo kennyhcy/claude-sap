@@ -1,5 +1,11 @@
 # Changelog
 
+## [v1.7.1] - 2026-11-20
+
+### Env vars / cleanup
+- Removed `SKILLHUB_API_KEY` / `SKILLHUB_BASE_URL` (consumer skill deleted) from settings.json + example template; `JIRA_*` kept (docupedia uses `JIRA_TOKEN`, jira skills planned). `settings.local.json` stale permission entries (work-list/work-analyze/kb-qa) removed.
+- Dangling references cleaned: CLAUDE.md, README, `skill-writer`, `abap-adt-write` (abaper/clerk/workflow mentions), both tool skills.
+
 ## [v1.7.0] - 2026-11-20
 
 ### Skills

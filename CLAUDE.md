@@ -5,7 +5,7 @@
 - A fully-informed agent for the SAP S/4 system.
 - Connects to SAP S/4 HANA via mcp-abap-adt-b (instance depends on the environment).
 - Tech stack: ABAP + TypeScript/MCP.
-- Skills and workflows live under `.claude/`; output files go to `workfolder/` (gitignored).
+- Skills live under `.claude/skills/`; output files go to `workfolder/` (gitignored).
 
 ## 🔍 Mandatory: kb-search first, before answering any user question
 
@@ -19,7 +19,7 @@ Enforcement: the PreToolUse hook in `.claude/settings.json` intercepts these thr
 
 ## Conventions
 
-- Layering: a skill performs a single basic operation and never calls other skills; a workflow only orchestrates steps; multi-skill operations become workflows.
+- Layering: a skill performs a single basic operation and never calls other skills.
 - Skills: read the full SKILL.md before invoking; never rely on the injected description alone. EWM knowledge questions go through the `kb-search` skill first (the KB vault holds the EWM knowledge notes); real-time business data queries go straight to MCP and verify objects with `GetTable`/`SearchObject` first.
 - Naming: skills for the same task type share one prefix; see the `skill-writer` skill when creating or modifying skills.
 - No guessing technical objects: describe the business goal; reference table/field/class/FM names only after MCP verification.
