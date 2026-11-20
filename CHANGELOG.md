@@ -1,5 +1,11 @@
 # Changelog
 
+## [v1.7.0] - 2026-11-20
+
+### Skills
+- Removed `br-analyze` / `defect-analyze` / `br-jira-query`; new `br-tool` (merges `br-note` + `br-download`); new `defect-tool` (merges `defect-note` + `defect-download` + `defect-alm-query` read-only parts, ALM comment append dropped).
+- Deleted `.claude/workflows/` (work-list / work-analyze / tr-check) and `.claude/agents/` (abaper / clerk); README restructured accordingly.
+
 ## [v1.6.6] - 2026-11-18
 
 ### Skills

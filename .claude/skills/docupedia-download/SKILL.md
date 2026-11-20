@@ -69,7 +69,7 @@ python <skill_dir>/scripts/batch_grab.py grab ids.txt --no-images  # text-only, 
 
 ## Image Handling (mandatory — do not strip `<ac:image>` away)
 
-storage XHTML embeds images as `<ac:image>` blocks containing either a page attachment (`<ri:attachment ri:filename="...">`) or an external URL (`<ri:url ri:value="...">`). Stripping tags without handling them deletes every image silently. The bundled `batch_grab.py` implements the full logic (its `ImageSaver` class + `clean_body(body, saver)`); the single-page python below mirrors it. Rules (same mechanics as defect-download Step 3):
+storage XHTML embeds images as `<ac:image>` blocks containing either a page attachment (`<ri:attachment ri:filename="...">`) or an external URL (`<ri:url ri:value="...">`). Stripping tags without handling them deletes every image silently. The bundled `batch_grab.py` implements the full logic (its `ImageSaver` class + `clean_body(body, saver)`); the single-page python below mirrors it. Rules (same mechanics as the defect-tool skill's Download operation, image step):
 
 1. **Resolution** — per `ac:image` block, in document order:
    - `ri:attachment` → look up the download link via the attachment API (Bearer `$JIRA_TOKEN`, same rate-limit spacing):
@@ -219,7 +219,7 @@ print(body)
 - `title`, `version.number`, `version.when` sit at the JSON top level; the body is `body.storage.value`.
 - storage tables carry no separators — insert ` | ` at `</td>`/`</th>` before stripping tags, else columns fuse.
 - Bodies contain `&nbsp;` entities and BOM control chars (`﻿`); residue after `html.unescape` is normal.
-- Trailing "Related BR" links point to T&R issues (e.g. `WH-GR-01-01`); to read issue details use `br-jira-query`.
+- Trailing "Related BR" links point to T&R issues (e.g. `WH-GR-01-01`); issue details need Jira access (no dedicated skill yet).
 
 ## SAPEWM Space Page Tree (field-tested)
 
