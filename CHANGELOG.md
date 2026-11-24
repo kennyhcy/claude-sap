@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.8.0] - 2026-11-24
+
+### Skills
+- New `maico-mail`: Outlook mail + Teams chats via MAICO cloud connectors (bundled `bin/maico.mjs`; `maico auth login` setup; write ops need user confirmation).
+
 ## [v1.7.1] - 2026-11-20
 
 ### Env vars / cleanup

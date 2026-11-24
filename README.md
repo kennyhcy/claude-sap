@@ -13,7 +13,7 @@ An agent with full knowledge of the SAP S/4 HANA system. Connected to SAP S/4 HA
 ```
 claude-sap/
 ├── .claude/
-│   ├── skills/          # 9 skills (each with SKILL.md + optional references/, scripts/)
+│   ├── skills/          # 10 skills (each with SKILL.md + optional references/, scripts/)
 │   └── settings.json    # PreToolUse hook: SAP write-operation tools force "ask" interception
 ├── CLAUDE.md            # Project master instructions (routing, conventions, authorization red lines)
 ├── CHANGELOG.md         # Change log
@@ -29,7 +29,7 @@ claude-sap/
 
 \---
 
-## Skills (9)
+## Skills (10)
 
 Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*` / `kb-*`); a skill performs one basic operation and never calls other skills.
 
@@ -42,6 +42,7 @@ Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*
 |SAP knowledge/query|`abap-adt-write`|mcp-abap-adt write tool practice (Create/Update/Activate)|
 |Knowledge base|`kb-search`|Local vector semantic search & KB Q&A over the local knowledge base (KB data folder defaults to `~/.kb`)|
 |Knowledge base|`note-down`|Summarize conversation-verified, user-confirmed SAP knowledge into an md note under `$note_folder` (classify → find-before-create → write; writes directly once the user agreed to record)|
+|Communication|`maico-mail`|Outlook mail & Teams chats read/write via MAICO cloud connectors (bundled `bin/maico.mjs`, `maico auth login` first-use setup; writes need user confirmation)|
 |Meta skill|`skill-writer`|Conventions & sync checklist for writing/rewriting skills|
 
 \---
