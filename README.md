@@ -42,7 +42,7 @@ Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*
 |SAP knowledge/query|`abap-adt-write`|mcp-abap-adt write tool practice (Create/Update/Activate)|
 |Knowledge base|`kb-search`|Local vector semantic search & KB Q&A over the local knowledge base (KB data folder defaults to `~/.kb`)|
 |Knowledge base|`note-down`|Summarize conversation-verified, user-confirmed SAP knowledge into an md note under `$note_folder` (classify → find-before-create → write; writes directly once the user agreed to record)|
-|Communication|`maico-mail`|Outlook mail & Teams chats read/write via MAICO cloud connectors (bundled `bin/maico.mjs`, `maico auth login` first-use setup; writes need user confirmation)|
+|Communication|`maico-connect`|Outlook mail & Teams chats read/write via MAICO cloud connectors (bundled `bin/maico.mjs`, `maico auth login` first-use setup; writes need user confirmation)|
 |Meta skill|`skill-writer`|Conventions & sync checklist for writing/rewriting skills|
 
 \---

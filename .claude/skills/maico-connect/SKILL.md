@@ -1,9 +1,9 @@
 ---
-name: maico-mail
+name: maico-connect
 description: Read and write Microsoft Outlook mail and Teams chats through the MAICO cloud connectors via the bundled maico CLI (bin/maico.mjs). Use when the user asks to search/read/send/reply/forward email, list mail folders, or find/read Teams chats and messages, or send Teams messages. Also covers first-time setup on a new machine (maico auth login browser flow).
 ---
 
-# MAICO Mail & Teams
+# MAICO Connect (Outlook Mail & Teams)
 
 Access the user's Outlook mailbox and Teams chats through the MAICO backend (https://maico.apac.bosch.com/api). The MAICO cloud service holds the Microsoft Graph OAuth authorization (granted once via the MAICO desktop app), so this skill works inside corporate networks where direct Graph/agent365 MCP access is blocked by Conditional Access. All calls go through the self-contained CLI in `bin/maico.mjs` (single bundled Node file, ~8 MB, needs only `node` on PATH).
 
