@@ -1,5 +1,16 @@
 # Changelog
 
+## [v1.9.1] - 2026-11-27
+
+### Skills
+- **jira-tool**: BR to-do judgment rules — empty sprint = hold; status×role stage ownership (PR/PS/Implement/Testing/Ready for Transport).
+- **defect-tool**: summary tag semantics — GL overrides priority, BR-number = causal link, Tech = production repro.
+
+## [v1.9.0] - 2026-11-26
+
+### Skills
+- New `jira-tool`: JQL search, issue read (comments/changelog/attachments), BR-note lookup by Jira key; write ops gated on user authorization.
+
 ## [v1.8.0] - 2026-11-24
 
 ### Skills

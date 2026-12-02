@@ -42,6 +42,7 @@ Download the documents of a BR from the SharePoint BR Management site (folder `B
 A BR folder on SharePoint usually holds **more than one document** — the WB (Work Book) and optionally an FD (Functional Documentation), test docs, attachments, etc.
 
 - **Download and convert ALL of them** — not just the WB.
+- **File-type filter (mandatory, user rule 2026-11-25)**: only download **WB, FD, TD** documents. Other attachments (xlsx, pptx, txt, pdf-only annexes, images, zip, …) are skipped — do not download, do not convert, do not note them (mention them in one log line as "present but not downloaded"). The BR folder may contain only the WB — that is fine; no FD/TD is a normal case, not a failure.
 - **Only the WB is merged into the BR note.** The note mirrors the WB structure (Scope/PR/PS map to WB sections); FD and other documents have their own structure and must NOT be folded into the note.
 - Every non-WB document is saved as a **standalone md file** in the note's folder (next to the `BR <number> ....md` note), named after the original file, e.g. `BR 1649 FD.md`, `BR 1649 Test Protocol.md`. Prefix with `BR <number>` so vault search stays grouped.
 - In the note's log block, append one line per non-WB document: `<now> : Saved SharePoint FD -> <note-folder>/<name>.md (standalone, not merged)`.
@@ -77,6 +78,7 @@ A BR folder on SharePoint usually holds **more than one document** — the WB (W
 
 1. Target directory: `workfolder/` (project root, gitignored). Download **each** document.
 2. Download with `scripts/sp_download.ps1 -Url "<download.aspx?SourceUrl=<URL-encoded file path>" -OutFile "workfolder/<name>"`. The script uses windowed Edge to trigger the download (lands in the profile Downloads dir or system Downloads folder, then moves it to OutFile and **closes the Edge window** — no leftover minimized browser). Run serially, one file at a time (the script enforces a global lock — parallel runs share one profile and conflict).
+   - **SourceUrl encoding (verified 2026-11-25)**: URL-encode the file path **once** — space → `%20`, not `%2520` (double-encoding makes SharePoint respond "file not found" and the download times out). Use `sp_fetch.ps1`'s REST listing only for discovery; for the download URL build the path with single-encoded `%20` and keep dots/word chars literal (only `-` may stay unencoded; `_` → `%5F` is optional but harmless). Symptom "TIMEOUT: file did not appear in ... Downloads" right after a clean retry = re-check the encoding first.
 3. Script behavior (2026-10 field fixes baked in):
    - Accepts `.docx`/`.doc`/`.pdf`/`.txt` — WB files are not always `.docx` (BR2064's WB was an OOXML file with a `.doc` extension).
    - Kills stale profile Edge instances before the run (a stale instance breaks the Preferences edit and swallows the download URL); closes the whole profile Edge tree in a `finally` block (found or timeout); a global lock file enforces serial execution.

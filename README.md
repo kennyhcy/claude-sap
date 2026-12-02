@@ -13,7 +13,7 @@ An agent with full knowledge of the SAP S/4 HANA system. Connected to SAP S/4 HA
 ```
 claude-sap/
 ├── .claude/
-│   ├── skills/          # 10 skills (each with SKILL.md + optional references/, scripts/)
+│   ├── skills/          # 11 skills (each with SKILL.md + optional references/, scripts/)
 │   └── settings.json    # PreToolUse hook: SAP write-operation tools force "ask" interception
 ├── CLAUDE.md            # Project master instructions (routing, conventions, authorization red lines)
 ├── CHANGELOG.md         # Change log
@@ -29,14 +29,15 @@ claude-sap/
 
 \---
 
-## Skills (10)
+## Skills (11)
 
 Skills serving the same task type share one prefix (`br-*` / `defect-*` / `sap-*` / `kb-*`); a skill performs one basic operation and never calls other skills.
 
 |Category|Skill|Description|
 |-|-|-|
 |BR/defect work|`br-tool`|Unified BR entry: query BR notes by exact number, download/sync BR docs from SharePoint (convert to md, WB-only incremental merge into the note, companion mds), note template & sync rules|
-|BR/defect work|`defect-tool`|Unified defect entry: query ALM 24 defects (read-only), download a defect into the vault (note folder + md + images as wiki-embeds), note lookup/template & sync rules|
+|BR/defect work|`defect-tool`|Unified defect entry: query ALM 24 defects (read-only), download a defect into the vault (note folder + md + images as wiki-embeds), note lookup/template & sync rules, summary tag urgency judgment (GL/BR-number/Tech)|
+|BR/defect work|`jira-tool`|Unified Jira entry: JQL search, read a BXBRSWMS-xxx issue (fields/comments/changelog/attachments), download attachments, BR-note lookup by Jira key, BR to-do judgment (sprint hold + status×role stage ownership); write ops need user authorization|
 |Integration|`docupedia-download`|Download Docupedia pages and save them as KB md files (embedded images extracted to `_attachments/` as wiki-embeds)|
 |SAP knowledge/query|`sap-note` / `sap-note-search`|SAP Note / KBA full-text read (get_sapnote.ps1) and keyword search|
 |SAP knowledge/query|`abap-adt-write`|mcp-abap-adt write tool practice (Create/Update/Activate)|
@@ -76,10 +77,10 @@ All env vars are configured in the `env` block of `.claude/settings.json` (gitig
 | Variable | Purpose | Used by | Example |
 |-|-|-|-|
 | `HTTPS_PROXY` / `HTTP_PROXY` | Local proxy for web access | global (settings.json `env`) | `http://127.0.0.1:3128` |
-| `JIRA_BASE_URL` | Jira API base URL incl. `/rest/api/2` | (reserved for future jira skills) | `https://rb-tracker.bosch.com/tracker-req-mgmt/rest/api/2` |
-| `JIRA_PROJECT` | Jira project key (scope limit) | (reserved for future jira skills) | `BXBRSWMS` |
-| `JIRA_USERNAME` | Current user's Jira account (authorship match) | (reserved for future jira skills) | `UKH1SGH` |
-| `JIRA_TOKEN` | Jira PAT (raw Bearer; also valid on Docupedia) | `docupedia-download` | `xxx` |
+| `JIRA_BASE_URL` | Jira API base URL incl. `/rest/api/2` | `jira-tool` | `https://rb-tracker.bosch.com/tracker-req-mgmt/rest/api/2` |
+| `JIRA_PROJECT` | Jira project key (scope limit) | `jira-tool` | `BXBRSWMS` |
+| `JIRA_USERNAME` | Current user's Jira account (authorship match) | `jira-tool` | `UKH1SGH` |
+| `JIRA_TOKEN` | Jira PAT (raw Bearer; also valid on Docupedia) | `jira-tool`, `docupedia-download` | `xxx` |
 | `ALM_BASE_URL` | Bosch ALM 24 base URL | `defect-tool` | `https://otalm24.de.bosch.com/qcbin` |
 | `ALM_CLIENT_ID` | ALM OAuth2 API key (`apikey-...`) | `defect-tool` | `apikey-xxx` |
 | `ALM_CLIENT_SECRET` | ALM API key secret | `defect-tool` | `xxx` |
